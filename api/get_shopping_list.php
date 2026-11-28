@@ -9,9 +9,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/db.php';
 
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    sendJsonResponse(['ok' => true]);
-}
+requireHttpMethods(['GET']);
 
 function roundShoppingQuantity(float $amount, string $unit, float $step): float
 {

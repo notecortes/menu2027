@@ -170,3 +170,55 @@ function sendJsonResponse(array $payload, int $statusCode = 200): void
     );
     exit;
 }
+
+/**
+ * Valida que la petición HTTP utilice uno de los métodos permitidos y devuelve 405 en caso contrario.
+ *
+ * @param array<int, string> $allowedMethods Métodos HTTP permitidos
+ * @return void
+ */
+function requireHttpMethods(array $allowedMethods): void
+{
+    $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+    if ($method === 'OPTIONS') {
+        sendJsonResponse(['ok' => true]);
+    }
+    if (!in_array($method, $allowedMethods, true)) {
+        sendJsonResponse(['ok' => false, 'error' => 'Método HTTP no permitido.'], 405);
+    }
+}
+
+/**
+ * Garantiza que cada receta devuelva una URL válida y fuente culinaria actualizada (compatible PHP 7.4+).
+ *
+ * @param array<string, mixed> $recipe Registro de receta pasado por referencia
+ * @return void
+ */
+function sanitizeRecipeSourceMetadata(array &$recipe): void
+{
+    $sourceUrl = (string)($recipe['source_url'] ?? '');
+    $sourceName = (string)($recipe['source_name'] ?? '');
+    $name = (string)($recipe['name'] ?? '');
+    $category = (string)($recipe['category'] ?? '');
+
+    $isObsoleteUrl = ($sourceUrl === '')
+        || stripos($sourceUrl, 'dietamediterranea.com') !== false
+        || stripos($sourceUrl, 'alimentosdespana.es') !== false;
+
+    if ($isObsoleteUrl) {
+        $cleanTitle = trim((string)preg_replace('/\s*\([^)]*\)/', '', $name));
+        $cleanTitle = trim((string)preg_replace('/(sin grasa|sin fritura|ligero|ligera|medida|al natural|con fondo)/i', '', $cleanTitle));
+        $recipe['source_url'] = 'https://cookpad.com/es/buscar/' . rawurlencode($cleanTitle !== '' ? $cleanTitle : $name);
+    }
+
+    if ($sourceName === '' || $sourceName === 'Fundación Dieta Mediterránea') {
+        $catNames = [
+            'legumbre' => 'Tradición Culinaria Española · Cuchara y Legumbres',
+            'pescado' => 'Pescadería Tradicional Española · Pescados Saludables',
+            'ave_carne_magra' => 'Cocina Tradicional de Corral · Aves y Carnes Magras',
+            'verdura_huevo' => 'Huerta y Campo Mediterráneo · Verduras y Huevos',
+            'arroz_fijo' => 'Directo al Paladar · Arroz a la cubana tradicional'
+        ];
+        $recipe['source_name'] = $catNames[$category] ?? 'Bon Viveur / Directo al Paladar';
+    }
+}

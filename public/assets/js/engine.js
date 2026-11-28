@@ -4,7 +4,8 @@
  * Permite ejecución dual: conectada a MySQL vía PHP PDO o autónoma en navegador.
  */
 
-import { EXTRA_RECIPES_DB } from './recipes_catalog.js';
+import { EXTRA_RECIPES_DB, buildRecipeSourceMeta } from './recipes_catalog.js';
+export { buildRecipeSourceMeta };
 
 export const FORBIDDEN_TERMS = [
   'marisco', 'gamba', 'langostino', 'mejillon', 'mejillón', 'almeja',
@@ -99,7 +100,8 @@ export const INGREDIENTS_DB = [
   { id: 45, name: 'Requesón desnatado o queso fresco 0%', aisle: 'Huevos y Lácteos', unit: 'g', rounding_step: 15 },
   { id: 46, name: 'Caldo de verduras casero desgrasado', aisle: 'Despensa', unit: 'ml', rounding_step: 50 },
   { id: 47, name: 'Pimentón dulce de la Vera DOP', aisle: 'Despensa', unit: 'g', rounding_step: 2 },
-  { id: 48, name: 'Pimientos del piquillo asados en tiras', aisle: 'Despensa', unit: 'g', rounding_step: 20 }
+  { id: 48, name: 'Pimientos del piquillo asados en tiras', aisle: 'Despensa', unit: 'g', rounding_step: 20 },
+  { id: 49, name: 'Carne picada magra de pollo', aisle: 'Carnicería y Aves', unit: 'g', rounding_step: 25 }
 ];
 
 export const RECIPES_DB = [
@@ -660,7 +662,7 @@ export const RECIPES_DB = [
     name: 'Pechuga de pollo de corral a la plancha con escalivada catalana',
     category: 'ave_carne_magra',
     meal_slot: 'both',
-    seasons: 'primavera,verano,otono,invierno',
+    seasons: 'primavera,verano,otono',
     kcal: 345, protein_g: 38, carbs_g: 14, fat_g: 13, prep_minutes: 15,
     cooking_method: 'Plancha + Verdura asada',
     image_url: 'assets/img/aves.jpg',
@@ -1280,13 +1282,9 @@ export const RECIPES_DB = [
     legumbre: 'Acompañar con ensalada de tomate con orégano y cítrico para favorecer la biodisponibilidad del hierro vegetal.',
     pescado: 'Servir con un chorrito de limón recién exprimido y agua fresca aromatizada con menta.',
     ave_carne_magra: 'Servir sobre lecho de hojas verdes (canónigos o rúcula) para aportar volumen saciante y frescor.',
-    verdura_huevo: 'Degustar templado con una rebanada fina de pan 100% integral para mojar la yema melosa.',
+    verdura_huevo: 'Degustar templado con una rebanada fina de pan 100% integral o tomar frío si la elaboración es fresca.',
     arroz_fijo: 'Acompañar con el plátano dorado y una infusión digestiva tras la comida.'
   };
-
-  const isOldGenericUrl = !r.source_url || r.source_url.includes('dietamediterranea.com') || r.source_url.includes('alimentosdespana.es');
-  const resolvedSourceUrl = isOldGenericUrl ? sourceMeta.url : r.source_url;
-  const resolvedSourceName = (!r.source_name || r.source_name === 'Fundación Dieta Mediterránea') ? sourceMeta.name : r.source_name;
 
   return {
     ...r,
@@ -1294,96 +1292,128 @@ export const RECIPES_DB = [
     difficulty_level: r.difficulty_level || diffLevel,
     difficulty: r.difficulty || diffMap[diffLevel],
     rating: r.rating || Math.min(5.0, baseRating),
-    source_name: resolvedSourceName,
-    source_url: resolvedSourceUrl,
+    source_name: sourceMeta.name,
+    source_site: sourceMeta.source_site,
+    reference_title: sourceMeta.reference_title,
+    source_url: sourceMeta.url,
+    cookpad_url: sourceMeta.cookpad_url,
+    source_is_direct: sourceMeta.is_direct,
     serving_tip: r.serving_tip || SERVING_TIPS[r.category] || 'Servir templado o recién cocinado.',
     allergens: r.allergens || allergensText
   };
 });
 
 /**
- * Genera la atribución gastronómica y la URL funcional para cada receta.
- * Dirige a búsquedas directas de la receta comprobadas para evitar enlaces rotos o genéricos.
- *
- * @param {Object} r - Receta
- * @returns {{ name: string, url: string, query: string }}
+ * Resuelve la fotografía más fiel al plato real evaluando el título de la receta
+ * y la categoría principal para evitar falsas coincidencias por metadatos o slugs.
  */
-export function buildRecipeSourceMeta(r) {
-  const cleanTitle = (r.name || '')
-    .replace(/\s*\([^)]*\)/g, '')
-    .replace(/(sin grasa|sin fritura|ligero|ligera|medida|al natural|con fondo)/gi, '')
-    .trim();
-
-  const query = encodeURIComponent(cleanTitle || r.name || 'receta mediterranea');
-
-  const CAT_NAMES = {
-    legumbre: 'Tradición Culinaria Española · Cuchara y Legumbres',
-    pescado: 'Pescadería Tradicional Española · Pescados Saludables',
-    ave_carne_magra: 'Cocina Tradicional de Corral · Aves y Carnes Magras',
-    verdura_huevo: 'Huerta y Campo Mediterráneo · Verduras y Huevos',
-    arroz_fijo: 'Gastronomía Tradicional Española · Directo al Paladar'
-  };
-
-  return {
-    name: CAT_NAMES[r.category] || 'Recetario Tradicional Español',
-    url: `https://cookpad.com/es/buscar/${query}`,
-    query: cleanTitle || r.name
-  };
-}
-
 export function resolveDishSpecificImage(r) {
-  const txt = `${r.name || ''} ${r.slug || ''} ${r.cooking_method || ''}`.toLowerCase();
+  const title = (r.name || '').toLowerCase();
+
+  // 1. Arroces específicos (se evalúan antes de la categoría de proteína o legumbre)
   if (r.id === 1 || r.category === 'arroz_fijo') {
     return 'assets/img/arroz_cubana.jpg';
   }
-  if (r.category === 'legumbre') {
-    if (/(alubia|pocha|fabes|judi[oó]n|empedrat|ensalada|moje|pipirrana|vinagreta|hummus|templad)/.test(txt)) {
-      return 'assets/img/alubias_ensalada.jpg';
+  if (/\b(arroz|arr[oò]s)\b/.test(title)) {
+    if (/(caldoso|meloso|arr[oò]s amb bledes|con lentejas)/.test(title)) {
+      return 'assets/img/arroz_caldoso_huerta.jpg';
     }
-    if (/(garbanzo|potaje|espinaca)/.test(txt)) {
+    return 'assets/img/paella_huerta_pollo.jpg';
+  }
+
+  // 2. Gazpachos, salmorejos, cremas y sopas (se evalúan antes para no mostrar platos sólidos)
+  if (/(salmorejo|gazpacho|porra|ajoblanco|sopa fr[ií]a)/.test(title)) {
+    return 'assets/img/gazpacho_salmorejo.jpg';
+  }
+  if (/^sopa\b/.test(title) && !/^sopa-crema\b/.test(title)) {
+    return 'assets/img/sopa_castellana.jpg';
+  }
+  if ((/^(crema|sopa-crema)\b/.test(title) && /(calabaza|zanahoria|lenteja|tomate)/.test(title)) || /crema suave de calabaza/.test(title)) {
+    return 'assets/img/crema_calabaza.jpg';
+  }
+  if (/^(crema|sopa|vichyssoise|purrusalda|potaje\s+cremoso)/.test(title) || /con crema suave/.test(title)) {
+    return 'assets/img/crema_verduras.jpg';
+  }
+
+  // 3. Legumbres: distingue ensaladas frías de potajes/guisos calientes por ingrediente
+  if (r.category === 'legumbre') {
+    const isSalad = /(empedrat|ensalada|vinagreta|moje|pipirrana)/.test(title);
+    if (title.includes('garbanzo')) {
+      if (isSalad || /garbanzos templados.*jud[ií]as verdes/.test(title)) {
+        return 'assets/img/ensalada_garbanzos.jpg';
+      }
       return 'assets/img/garbanzos.jpg';
+    }
+    if (title.includes('lenteja')) {
+      return isSalad ? 'assets/img/ensalada_lentejas.jpg' : 'assets/img/legumbres.jpg';
+    }
+    if (/(alubia|pocha|fabes|olla tradicional)/.test(title)) {
+      return isSalad ? 'assets/img/alubias_ensalada.jpg' : 'assets/img/potaje_alubias.jpg';
     }
     return 'assets/img/legumbres.jpg';
   }
+
+  // 4. Pescados: distingue pescado azul pequeño, salmón/trucha, túnidos, salsa, horno entero y plancha
   if (r.category === 'pescado') {
-    if (/(salm[oó]n|at[uú]n|bonito|sardina|boquer[oó]n|caballa|emperador|trucha|marmitako)/.test(txt)) {
+    if (/(sardina|boquer[oó]n|caballa)/.test(title)) {
+      return 'assets/img/sardinas_boquerones.jpg';
+    }
+    if (/(salm[oó]n|trucha)/.test(title)) {
+      return 'assets/img/salmon_plancha.jpg';
+    }
+    if (/(at[uú]n|bonito|emperador)/.test(title)) {
       return 'assets/img/pescado_azul.jpg';
     }
-    if (/(lubina|dorada|corvina|horno|espalda|panadera)/.test(txt)) {
+    if (/(salsa verde|en cazuela|salsa de tomate|a la gallega)/.test(title)) {
+      return 'assets/img/pescado_salsa.jpg';
+    }
+    if (/(al horno|a la espalda|panadera)/.test(title)) {
       return 'assets/img/pescado_horno.jpg';
     }
     return 'assets/img/pescado.jpg';
   }
+
+  // 5. Aves y carnes magras: distingue brochetas, lomo de cerdo, albóndigas, conejo/ajillo, guisos y plancha
   if (r.category === 'ave_carne_magra') {
-    if (/(alb[oó]ndiga|filete ruso|hamburguesa)/.test(txt)) {
+    if (/(pinchos morunos|brocheta)/.test(title)) {
+      return 'assets/img/brochetas_pollo.jpg';
+    }
+    if (/(lomo magro|lomo de cerdo)/.test(title)) {
+      return 'assets/img/lomo_plancha.jpg';
+    }
+    if (/(alb[oó]ndiga|filete ruso)/.test(title)) {
       return 'assets/img/albondigas_salsa.jpg';
     }
-    if (/(conejo|contramuslo|ajillo|alcachofa|romero|chilindr[oó]n|pepitoria)/.test(txt)) {
+    if (/(conejo|contramuslo|ajillo|romero|adobo canario|al horno con patata|alcachofas y trigueros)/.test(title)) {
       return 'assets/img/conejo_pollo_ajillo.jpg';
     }
-    if (/(estofad|guisad|cazuela|salsa|jardinera|medallones|solomillo)/.test(txt)) {
+    if (/(estofad|guisad|chilindr[oó]n|salsa amarilla|al lim[oó]n con zanahorias|blanqueta)/.test(title)) {
       return 'assets/img/guiso_ave.jpg';
     }
     return 'assets/img/aves.jpg';
   }
-  // verdura_huevo
-  if (txt.includes('tortilla')) {
+
+  // 6. Verduras y huevos: rellenos al horno, tortillas, revueltos, pisto/tumbet, menestra verde, ensaladas y parrilladas
+  if (/(berenjenas.*rellenas|calabacines.*rellenos|pimientos.*rellenos|champi[nñ]ones grandes al horno|milhojas de berenjena|tomates asados al horno)/.test(title)) {
+    return 'assets/img/verduras_rellenas.jpg';
+  }
+  if (/\btortilla\b/.test(title)) {
     return 'assets/img/tortilla.jpg';
   }
-  if (/(revuelto|zarangollo|perico)/.test(txt)) {
+  if (/(revuelto|zarangollo)/.test(title)) {
     return 'assets/img/revuelto.jpg';
   }
-  if (/(salmorejo|gazpacho|porra|ajoblanco|sopa fr[ií]a)/.test(txt)) {
-    return 'assets/img/gazpacho_salmorejo.jpg';
-  }
-  if (/(crema|purrusalda|vichyssoise|caldo|sopa|pur[eé])/.test(txt)) {
-    return 'assets/img/crema_verduras.jpg';
-  }
-  if (/(ensalada|cogollo|pipirrana|moje|ali[nñ]ad|carpaccio|escarola)/.test(txt)) {
+  if (/(pipirrana|ensalada|cogollos de tudela)/.test(title)) {
     return 'assets/img/ensalada_huerta.jpg';
   }
-  if (/(berenjena|rellen|jud[ií]as verdes|menestra|escalivada|alcachofa|br[oó]coli|coliflor|esp[aá]rrago|calabacines)/.test(txt)) {
-    return 'assets/img/verduras_rellenas.jpg';
+  if (/(pisto|flamenca|tumbet|alboron[ií]a)/.test(title)) {
+    return 'assets/img/verduras.jpg';
+  }
+  if (/(menestra|jud[ií]as verdes|alcachofa|acelga|espinaca|guisantes tiernos|cazuela de champi[nñ]ones)/.test(title)) {
+    return 'assets/img/menestra_judias.jpg';
+  }
+  if (/(parrillada|escalivada|salteado templado|bastones de calabac[ií]n|calabaza asada)/.test(title)) {
+    return 'assets/img/parrillada_verduras.jpg';
   }
   return 'assets/img/verduras.jpg';
 }
@@ -1458,6 +1488,318 @@ export function roundShoppingQuantity(amount, unit, step = 5) {
   }
   const effectiveStep = step > 0 ? step : 5;
   return Math.ceil(amount / effectiveStep) * effectiveStep;
+}
+
+/**
+ * Grupos de ingredientes intercambiables clínicamente equivalentes en dieta mediterránea hipocalórica
+ * (manteniendo 0% marisco, bacalao y rape).
+ */
+const SWAP_INGREDIENT_GROUPS = [
+  { group: 'Aves y carnes magras', ids: [39, 40, 42, 43] },
+  { group: 'Carne picada magra', ids: [41, 49] },
+  { group: 'Pescado blanco permitido', ids: [30, 31, 32] },
+  { group: 'Pescado azul permitido', ids: [33, 34, 35, 38] },
+  { group: 'Hojas verdes de huerta', ids: [17, 18, 28] },
+  { group: 'Hortalizas de sartén y horno', ids: [13, 14, 15, 16] },
+  { group: 'Legumbres tradicionales', ids: [2, 3, 4] }
+];
+
+/**
+ * Estimación nutricional por cada 100 g/ml (o unidad) para recalcular macros al sustituir ingredientes.
+ */
+const NUTRITION_UNIT_ESTIMATE = {
+  2:  { kcal: 335, protein: 23, carbs: 54, fat: 1.5, isDryLentil: true },  // Lenteja seca (100g)
+  3:  { kcal: 120, protein: 7.5, carbs: 17, fat: 2.0 },                    // Garbanzo cocido (100g)
+  4:  { kcal: 112, protein: 7.2, carbs: 16, fat: 1.0 },                    // Alubia cocida (100g)
+  13: { kcal: 17,  protein: 1.2, carbs: 3.1, fat: 0.3 },                   // Calabacín
+  14: { kcal: 25,  protein: 1.0, carbs: 5.5, fat: 0.2 },                   // Berenjena
+  15: { kcal: 28,  protein: 1.0, carbs: 6.0, fat: 0.3 },                   // Pimiento rojo
+  16: { kcal: 20,  protein: 0.9, carbs: 4.6, fat: 0.2 },                   // Pimiento verde
+  17: { kcal: 23,  protein: 2.9, carbs: 3.6, fat: 0.4 },                   // Espinacas
+  18: { kcal: 19,  protein: 1.8, carbs: 3.7, fat: 0.2 },                   // Acelgas
+  28: { kcal: 16,  protein: 1.4, carbs: 2.9, fat: 0.2 },                   // Brotes verdes
+  30: { kcal: 82,  protein: 17.5, carbs: 0, fat: 1.0 },                    // Merluza
+  31: { kcal: 97,  protein: 18.4, carbs: 0, fat: 2.3 },                    // Lubina
+  32: { kcal: 96,  protein: 19.0, carbs: 0, fat: 2.0 },                    // Dorada
+  33: { kcal: 182, protein: 20.0, carbs: 0, fat: 11.0 },                   // Salmón
+  34: { kcal: 119, protein: 19.5, carbs: 0, fat: 4.0 },                    // Trucha
+  35: { kcal: 121, protein: 19.8, carbs: 0, fat: 4.2 },                    // Emperador
+  38: { kcal: 132, protein: 23.0, carbs: 0, fat: 4.0 },                    // Atún / bonito
+  39: { kcal: 112, protein: 22.8, carbs: 0, fat: 1.8 },                    // Pollo pechuga
+  40: { kcal: 108, protein: 23.5, carbs: 0, fat: 1.2 },                    // Pavo magro
+  41: { kcal: 115, protein: 22.0, carbs: 0, fat: 2.5 },                    // Pavo picado 99%
+  42: { kcal: 126, protein: 21.5, carbs: 0, fat: 4.0 },                    // Conejo magro
+  43: { kcal: 145, protein: 21.0, carbs: 0, fat: 6.2 },                    // Lomo ibérico magro
+  49: { kcal: 118, protein: 22.0, carbs: 0, fat: 2.8 }                     // Pollo picado magro
+};
+
+/**
+ * Devuelve los sustitutos clínicos compatibles para un ingrediente dentro del mismo grupo culinario.
+ *
+ * @param {number} ingredientId - ID del ingrediente original
+ * @param {Array<Object>} [ingredients=INGREDIENTS_DB] - Catálogo normalizado
+ * @returns {Array<Object>} Lista de ingredientes equivalentes alternativos
+ */
+export function getCompatibleIngredientSwaps(ingredientId, ingredients = INGREDIENTS_DB) {
+  const numId = Number(ingredientId);
+  const group = SWAP_INGREDIENT_GROUPS.find(g => g.ids.includes(numId));
+  if (!group) return [];
+  const byId = new Map(ingredients.map(i => [i.id, i]));
+  return group.ids
+    .filter(id => id !== numId)
+    .map(id => byId.get(id))
+    .filter(Boolean);
+}
+
+/**
+ * Aplica sustituciones personalizadas de ingredientes a una receta y recalcula cantidades y macros estimados.
+ *
+ * @param {Object} recipe - Receta original
+ * @param {Object} [recipeOverrides={}] - Mapa { original_ingredient_id: replacement_ingredient_id }
+ * @param {Array<Object>} [ingredients=INGREDIENTS_DB] - Catálogo de ingredientes
+ * @returns {Object} Receta adaptada con macros actualizados y trazabilidad de cambios
+ */
+export function resolveAdaptedRecipe(recipe, recipeOverrides = {}, ingredients = INGREDIENTS_DB) {
+  if (!recipe || !recipeOverrides || typeof recipeOverrides !== 'object') {
+    return recipe;
+  }
+  const activeEntries = Object.entries(recipeOverrides).filter(([origId, replId]) => {
+    const oId = Number(origId);
+    const rId = Number(replId);
+    return oId > 0 && rId > 0 && oId !== rId;
+  });
+  if (activeEntries.length === 0) {
+    return recipe;
+  }
+
+  const ingById = new Map(ingredients.map(i => [i.id, i]));
+  let deltaKcal = 0;
+  let deltaProtein = 0;
+  let deltaCarbs = 0;
+  let deltaFat = 0;
+  const swapNotices = [];
+
+  const adaptedIngredients = (recipe.ingredients || []).map(ri => {
+    const origId = Number(ri.ingredient_id);
+    const targetId = Number(recipeOverrides[origId] || recipeOverrides[String(origId)] || 0);
+    if (!targetId || targetId === origId) {
+      return ri;
+    }
+
+    const origMeta = ingById.get(origId);
+    const targetMeta = ingById.get(targetId);
+    if (!origMeta || !targetMeta) {
+      return ri;
+    }
+
+    // Ajustar relación seco↔cocido si se sustituye lenteja seca (2) con legumbre cocida (3 o 4)
+    let targetAmount = Number(ri.amount_per_diner || 0);
+    if (origId === 2 && (targetId === 3 || targetId === 4)) {
+      targetAmount = Math.round((targetAmount * 2.15) / 5) * 5;
+    } else if ((origId === 3 || origId === 4) && targetId === 2) {
+      targetAmount = Math.round((targetAmount * 0.46) / 5) * 5;
+    }
+
+    const origNut = NUTRITION_UNIT_ESTIMATE[origId];
+    const targetNut = NUTRITION_UNIT_ESTIMATE[targetId];
+    if (origNut && targetNut) {
+      const origFactor = Number(ri.amount_per_diner || 0) / 100;
+      const targetFactor = targetAmount / 100;
+      deltaKcal += (targetNut.kcal * targetFactor) - (origNut.kcal * origFactor);
+      deltaProtein += (targetNut.protein * targetFactor) - (origNut.protein * origFactor);
+      deltaCarbs += (targetNut.carbs * targetFactor) - (origNut.carbs * origFactor);
+      deltaFat += (targetNut.fat * targetFactor) - (origNut.fat * origFactor);
+    }
+
+    swapNotices.push({
+      original_id: origId,
+      replacement_id: targetId,
+      original_name: origMeta.name,
+      replacement_name: targetMeta.name
+    });
+
+    return {
+      ...ri,
+      ingredient_id: targetId,
+      amount_per_diner: targetAmount,
+      swapped_from_id: origId,
+      swapped_from_name: origMeta.name,
+      notes: `Sustituido de ${origMeta.name.split(' (')[0]}`
+    };
+  });
+
+  if (swapNotices.length === 0) {
+    return recipe;
+  }
+
+  return {
+    ...recipe,
+    kcal: Math.max(120, Math.round((recipe.kcal || 0) + deltaKcal)),
+    protein_g: Math.max(5, Math.round((recipe.protein_g || 0) + deltaProtein)),
+    carbs_g: Math.max(0, Math.round((recipe.carbs_g || 0) + deltaCarbs)),
+    fat_g: Math.max(2, Math.round((recipe.fat_g || 0) + deltaFat)),
+    ingredients: adaptedIngredients,
+    active_swaps: swapNotices
+  };
+}
+
+/**
+ * Traduce cantidades totales en gramos/ml/unidades a formatos comerciales habituales
+ * en supermercados españoles para facilitar la compra en pasillo.
+ *
+ * @param {number} ingredientId - ID normalizado del ingrediente
+ * @param {number} totalAmount - Cantidad redondeada total semanal
+ * @param {string} unit - Unidad ('g', 'ml', 'ud', 'diente')
+ * @returns {string} Equivalencia comercial legible o cadena vacía si no aplica
+ */
+export function getSupermarketEquivalent(ingredientId, totalAmount, unit) {
+  const id = Number(ingredientId);
+  const qty = Number(totalAmount || 0);
+  if (qty <= 0) return '';
+
+  // Legumbres cocidas en bote de cristal estándar (~400 g peso escurrido)
+  if (id === 3 || id === 4) {
+    const jars = Math.max(1, Math.ceil(qty / 400));
+    return jars === 1
+      ? '~1 bote cristal estándar (400 g esc.)'
+      : `~${jars} botes cristal (400 g esc. c/u)`;
+  }
+  // Lenteja pardina seca (paquete estándar 500 g)
+  if (id === 2) {
+    const packs = Math.max(1, Math.ceil(qty / 500));
+    return packs === 1 ? '~1 paquete (500 g)' : `~${packs} paquetes (500 g)`;
+  }
+  // Arroz redondo (paquete 1 kg)
+  if (id === 1) {
+    return qty <= 1000 ? '~1 paquete de 1 kg' : `~${Math.ceil(qty / 1000)} paquetes de 1 kg`;
+  }
+  // Tomate natural triturado (lata o tarro estándar de 400 g)
+  if (id === 5) {
+    const cans = Math.max(1, Math.ceil(qty / 400));
+    return cans === 1 ? '~1 lata o tarro (400 g)' : `~${cans} latas/tarros (400 g)`;
+  }
+  // Huevos camperos (cajas de 6 o docena)
+  if (id === 8) {
+    if (qty <= 6) return '~1 caja de 6 huevos (1/2 docena)';
+    if (qty <= 12) return '~1 docena estándar (12 ud)';
+    const dozens = Math.ceil(qty / 12);
+    return `~${dozens} docenas (${qty} huevos)`;
+  }
+  // AOVE en cucharadas soperas (~15 ml)
+  if (id === 9) {
+    const spoons = Math.max(1, Math.round(qty / 15));
+    return `~${spoons} ${spoons === 1 ? 'cucharada sopera' : 'cucharadas soperas'}`;
+  }
+  // Ajo fresco (~10 dientes por cabeza)
+  if (id === 11) {
+    const heads = Math.max(1, Math.ceil(qty / 10));
+    return heads === 1 ? '~1 cabeza de ajo' : `~${heads} cabezas de ajo`;
+  }
+  // Pimientos del piquillo en frasco (~185-200 g escurridos)
+  if (id === 48) {
+    const jars = Math.max(1, Math.ceil(qty / 200));
+    return jars === 1 ? '~1 frasco (200 g)' : `~${jars} frascos (200 g)`;
+  }
+  // Caldo de verduras (brick 1 litro o casero)
+  if (id === 46) {
+    const liters = Math.max(1, Math.ceil(qty / 1000));
+    return liters === 1 ? '~1 brick de 1 L (o casero)' : `~${liters} bricks de 1 L (o casero)`;
+  }
+  // Pimentón de la Vera (lata estándar 75 g)
+  if (id === 47) {
+    return '~1 latita de especiero';
+  }
+  // Verduras de hoja verde en bolsa/manojo (~250 g)
+  if (id === 17 || id === 18 || id === 28) {
+    const bags = Math.max(1, Math.ceil(qty / 250));
+    return bags === 1 ? '~1 bolsa o manojo (~250 g)' : `~${bags} bolsas o manojos (~250 g)`;
+  }
+  // Bandejas estándar de ~250 g (setas, judías, alcachofas, guisantes, espárragos)
+  if ([22, 23, 24, 25, 27].includes(id)) {
+    const trays = Math.max(1, Math.ceil(qty / 250));
+    return trays === 1 ? '~1 bandeja/manojo (~250 g)' : `~${trays} bandejas (~250 g)`;
+  }
+  // Requesón / queso fresco 0% (tarrina ~250 g)
+  if (id === 45) {
+    const tubs = Math.max(1, Math.ceil(qty / 250));
+    return tubs === 1 ? '~1 tarrina (250 g)' : `~${tubs} tarrinas (250 g)`;
+  }
+  // Jamón serrano en taquitos (blister ~100 g)
+  if (id === 44) {
+    const packs = Math.max(1, Math.ceil(qty / 100));
+    return packs === 1 ? '~1 sobre taquitos (100 g)' : `~${packs} sobres taquitos (100 g)`;
+  }
+  // Piezas enteras aproximadas de huerta
+  const PIECE_WEIGHT_G = {
+    6: 150,  // Tomate ensalada
+    10: 140, // Cebolla
+    12: 85,  // Zanahoria
+    13: 240, // Calabacín
+    14: 260, // Berenjena
+    15: 180, // Pimiento rojo
+    16: 90,  // Pimiento verde
+    19: 150, // Puerro
+    20: 160, // Patata
+    21: 500, // Calabaza (media pieza)
+    26: 220  // Pepino
+  };
+  if (PIECE_WEIGHT_G[id] && unit === 'g') {
+    if (id === 21) {
+      return qty <= 550 ? '~1/2 calabaza cacahuete' : `~${Math.ceil(qty / 1000)} calabaza mediana`;
+    }
+    const count = Math.max(1, Math.round(qty / PIECE_WEIGHT_G[id]));
+    return `~${count} ${count === 1 ? 'pieza mediana' : 'piezas medianas'}`;
+  }
+  // Filetes/lomos en pescadería o carnicería (~175 g/pieza)
+  if (id >= 30 && id <= 43 || id === 49) {
+    const portions = Math.max(1, Math.round(qty / 175));
+    return `~${portions} ${portions === 1 ? 'ración/lomo aprox.' : 'raciones/lomos aprox.'}`;
+  }
+  return '';
+}
+
+/**
+ * Calcula el resumen de adherencia semanal a partir de las tomas marcadas como cumplidas.
+ *
+ * @param {Object} evaluation - Resultado devuelto por evaluateWeeklyPlan
+ * @param {Object} [completedSlots={}] - Mapa { `${day}_${mealType}`: true }
+ * @param {Object} [clinicalProfile={}] - Perfil clínico opcional para estimar objetivo calórico
+ * @returns {Object} Métricas de adherencia semanal
+ */
+export function calculateWeeklyAdherence(evaluation, completedSlots = {}, clinicalProfile = {}) {
+  const days = evaluation?.days || {};
+  const clinical = calculateClinicalTargets(clinicalProfile);
+  let completedCount = 0;
+  let completedMealsKcal = 0;
+  let completedDaysSet = new Set();
+
+  for (const day of DAYS_ORDER) {
+    const dayObj = days[day];
+    if (!dayObj) continue;
+    let bothDone = true;
+    for (const meal of ['comida', 'cena']) {
+      if (completedSlots[`${day}_${meal}`]) {
+        completedCount++;
+        completedMealsKcal += Number(dayObj[meal]?.kcal || 0);
+      } else {
+        bothDone = false;
+      }
+    }
+    if (bothDone) completedDaysSet.add(day);
+  }
+
+  const adherencePct = Math.round((completedCount / 14) * 100);
+  const completedEstimatedTotalKcal = completedMealsKcal + (Math.round(completedCount / 2) * BASE_BREAKFAST_SNACK_KCAL);
+
+  return {
+    completed_count: completedCount,
+    total_meals: 14,
+    completed_days_count: completedDaysSet.size,
+    adherence_pct: adherencePct,
+    completed_meals_kcal: completedMealsKcal,
+    estimated_daily_target_kcal: clinical.target_kcal,
+    completed_estimated_total_kcal: completedEstimatedTotalKcal
+  };
 }
 
 /**
@@ -1552,14 +1894,14 @@ export function sortRecipesList(recipes, sortBy = 'recommended', seasonOrFavs = 
       return b.rating - a.rating;
     }
 
-    // Por defecto: 'recommended'
+    // Por defecto: 'recommended' (prioriza ingredientes deseados y productos en temporada de la estación activa)
     if ((b.matches_wanted || 0) !== (a.matches_wanted || 0)) {
       return (b.matches_wanted || 0) - (a.matches_wanted || 0);
     }
-    if (favB !== favA) return favB - favA;
-    const seasonA = a.matches_season ?? (a.seasons?.split(',').includes(season) ? 1 : 0);
-    const seasonB = b.matches_season ?? (b.seasons?.split(',').includes(season) ? 1 : 0);
+    const seasonA = a.matches_season ?? ((a.seasons || '').split(',').map(s => s.trim()).includes(season) ? 1 : 0);
+    const seasonB = b.matches_season ?? ((b.seasons || '').split(',').map(s => s.trim()).includes(season) ? 1 : 0);
     if (seasonB !== seasonA) return seasonB - seasonA;
+    if (favB !== favA) return favB - favA;
     if (b.rating !== a.rating) return b.rating - a.rating;
     return a.kcal - b.kcal;
   });
@@ -1567,14 +1909,22 @@ export function sortRecipesList(recipes, sortBy = 'recommended', seasonOrFavs = 
 }
 
 /**
- * Evalúa el cumplimiento nutricional de un plan semanal de 7 días respetando las preferencias del usuario.
+ * Evalúa el cumplimiento nutricional de un plan semanal de 7 días respetando las preferencias,
+ * sustituciones de ingredientes y enlaces de sobras inteligentes (Batch Dual).
  */
-export function evaluateWeeklyPlan(planMap, prefsOrRecipes = DEFAULT_USER_PREFERENCES, userPrefsMaybe = DEFAULT_USER_PREFERENCES) {
+export function evaluateWeeklyPlan(
+  planMap,
+  prefsOrRecipes = DEFAULT_USER_PREFERENCES,
+  userPrefsMaybe = DEFAULT_USER_PREFERENCES,
+  extraOptions = {}
+) {
   const recipes = Array.isArray(prefsOrRecipes) ? prefsOrRecipes : RECIPES_DB;
   const rawPrefs = Array.isArray(prefsOrRecipes) ? userPrefsMaybe : prefsOrRecipes;
   const prefs = { ...DEFAULT_USER_PREFERENCES, ...(rawPrefs || {}) };
   const cubanaDay = prefs.arroz_cubana_day || prefs.cubana_day || 'viernes';
   const byId = new Map(recipes.map(r => [r.id, r]));
+  const overridesMap = extraOptions?.ingredientOverrides || {};
+  const batchLeftoverLinks = extraOptions?.batchLeftoverLinks || {};
 
   let legumeLunches = 0;
   let fishDinners = 0;
@@ -1585,6 +1935,8 @@ export function evaluateWeeklyPlan(planMap, prefsOrRecipes = DEFAULT_USER_PREFER
   const daysDetailed = {};
   const usedIds = new Set();
   let uniqueMealsCount = 0;
+  let leftoverSlotsCount = 0;
+  let savedPrepMinutes = 0;
 
   // Base desayuno + tentempié mediterráneo (690 kcal = ~28g proteína, ~82g HC complejos, ~26g grasas saludables AOVE/frutos secos)
   const BASE_PROTEIN_G = 28;
@@ -1597,8 +1949,22 @@ export function evaluateWeeklyPlan(planMap, prefsOrRecipes = DEFAULT_USER_PREFER
     const lunchId = isCubanaSlot ? 1 : Number(slot.comida);
     const dinnerId = Number(slot.cena);
 
-    const lunchRecipe = byId.get(lunchId) || byId.get(1);
-    const dinnerRecipe = byId.get(dinnerId) || byId.get(32);
+    const rawLunch = byId.get(lunchId) || byId.get(1);
+    const rawDinner = byId.get(dinnerId) || byId.get(32);
+    const lunchRecipe = resolveAdaptedRecipe(rawLunch, overridesMap[rawLunch.id] || {});
+    const dinnerRecipe = resolveAdaptedRecipe(rawDinner, overridesMap[rawDinner.id] || {});
+
+    const lunchLeftoverSource = !isCubanaSlot ? batchLeftoverLinks[`${day}_comida`] : null;
+    const dinnerLeftoverSource = batchLeftoverLinks[`${day}_cena`];
+
+    if (lunchLeftoverSource) {
+      leftoverSlotsCount++;
+      savedPrepMinutes += Math.max(0, Number(lunchRecipe.prep_minutes || 0) - 3);
+    }
+    if (dinnerLeftoverSource) {
+      leftoverSlotsCount++;
+      savedPrepMinutes += Math.max(0, Number(dinnerRecipe.prep_minutes || 0) - 3);
+    }
 
     if (!usedIds.has(lunchRecipe.id)) uniqueMealsCount++;
     usedIds.add(lunchRecipe.id);
@@ -1628,14 +1994,16 @@ export function evaluateWeeklyPlan(planMap, prefsOrRecipes = DEFAULT_USER_PREFER
         recipe_id: lunchRecipe.id,
         day_of_week: day,
         meal_type: 'comida',
-        is_locked: isCubanaSlot ? 1 : 0
+        is_locked: isCubanaSlot ? 1 : 0,
+        leftover_from_slot: lunchLeftoverSource || null
       },
       cena: {
         ...dinnerRecipe,
         recipe_id: dinnerRecipe.id,
         day_of_week: day,
         meal_type: 'cena',
-        is_locked: 0
+        is_locked: 0,
+        leftover_from_slot: dinnerLeftoverSource || null
       },
       daily_kcal: dailyKcal,
       daily_protein_g: dailyProtein,
@@ -1669,7 +2037,9 @@ export function evaluateWeeklyPlan(planMap, prefsOrRecipes = DEFAULT_USER_PREFER
       zero_seafood_cod_monkfish: true,
       unique_meals_count: uniqueMealsCount,
       unique_recipes_count: uniqueMealsCount,
-      no_repeats_in_week: uniqueMealsCount === 14,
+      no_repeats_in_week: uniqueMealsCount + leftoverSlotsCount >= 14,
+      leftover_slots_count: leftoverSlotsCount,
+      saved_prep_minutes: savedPrepMinutes,
       within_hypocaloric_range: avgDailyKcal >= 1200 && avgDailyKcal <= 1750,
       avg_daily_kcal: avgDailyKcal,
       avg_daily_protein_g: avgDailyProteinG,
@@ -1905,10 +2275,11 @@ export function generateSeasonalWeeklyPlan(
       .map(r => {
         const txt = getRecipeSearchableText(r, ingById);
         const wantedHits = wantedTerms.filter(t => txt.includes(t)).length;
-        const seasonMatch = r.seasons.split(',').includes(season) ? 1 : 0;
+        const seasonMatch = (r.seasons || '').split(',').map(s => s.trim()).includes(season) ? 1 : 0;
         const favMatch = favoritesSet.has(r.id) ? 1 : 0;
         const jitter = Math.random() * 0.4;
-        const priorityScore = (wantedHits * 10) + (favMatch * 5) + (seasonMatch * 3) + (r.rating || 4.8) + jitter;
+        // Prioridad estacional estricta (+50) sobre apetencias (+10) y favoritas (+5)
+        const priorityScore = (seasonMatch * 50) + (wantedHits * 10) + (favMatch * 5) + (r.rating || 4.8) + jitter;
         return { recipe: r, priorityScore };
       })
       .sort((a, b) => b.priorityScore - a.priorityScore)
@@ -1975,10 +2346,17 @@ export function generateSeasonalWeeklyPlan(
 }
 
 /**
- * Unifica y suma todos los ingredientes de las 14 comidas de la semana sin duplicados:
- * Equivalente exacto de: SUM(amount_per_diner * :diners) GROUP BY ingredient_id
+ * Unifica y suma todos los ingredientes de las 14 comidas de la semana sin duplicados,
+ * aplicando sustituciones personalizadas y generando equivalencias comerciales de supermercado.
  */
-export function aggregateShoppingList(planMap, diners = 2, recipes = RECIPES_DB, ingredients = INGREDIENTS_DB, userPrefs = DEFAULT_USER_PREFERENCES) {
+export function aggregateShoppingList(
+  planMap,
+  diners = 2,
+  recipes = RECIPES_DB,
+  ingredients = INGREDIENTS_DB,
+  userPrefs = DEFAULT_USER_PREFERENCES,
+  ingredientOverrides = {}
+) {
   const clampedDiners = Math.max(1, Math.min(12, Number(diners) || 2));
   const cubanaDay = userPrefs?.arroz_cubana_day || userPrefs?.cubana_day || 'viernes';
   const recipesById = new Map(recipes.map(r => [r.id, r]));
@@ -1994,8 +2372,9 @@ export function aggregateShoppingList(planMap, diners = 2, recipes = RECIPES_DB,
     ];
 
     for (const rid of mealIds) {
-      const recipe = recipesById.get(rid);
-      if (!recipe || !Array.isArray(recipe.ingredients)) continue;
+      const rawRecipe = recipesById.get(rid);
+      if (!rawRecipe || !Array.isArray(rawRecipe.ingredients)) continue;
+      const recipe = resolveAdaptedRecipe(rawRecipe, ingredientOverrides[rawRecipe.id] || {}, ingredients);
 
       for (const ri of recipe.ingredients) {
         const ingMeta = ingById.get(ri.ingredient_id);
@@ -2034,6 +2413,7 @@ export function aggregateShoppingList(planMap, diners = 2, recipes = RECIPES_DB,
       aisle: entry.aisle,
       unit: entry.unit,
       total_amount: totalAmount,
+      supermarket_equivalent: getSupermarketEquivalent(entry.ingredient_id, totalAmount, entry.unit),
       used_in_meals: entry.meals_count,
       recipes_using: Array.from(entry.recipes_set).join(' · ')
     });
@@ -2052,19 +2432,40 @@ export function aggregateShoppingList(planMap, diners = 2, recipes = RECIPES_DB,
 }
 
 /**
- * Genera el plan dominical de Batch Cooking (60-90 min) analizando los 14 platos activos.
+ * Genera el plan dominical de Batch Cooking (60-90 min) analizando los 14 platos activos
+ * y resaltando las dobles raciones para aprovechamiento inteligente de sobras.
  */
-export function generateBatchCookingPlan(planMap, diners = 2, recipes = RECIPES_DB, userPrefs = DEFAULT_USER_PREFERENCES) {
+export function generateBatchCookingPlan(
+  planMap,
+  diners = 2,
+  recipes = RECIPES_DB,
+  userPrefs = DEFAULT_USER_PREFERENCES,
+  batchLeftoverLinks = {}
+) {
   const cubanaDay = userPrefs?.arroz_cubana_day || userPrefs?.cubana_day || 'viernes';
   const byId = new Map(recipes.map(r => [r.id, r]));
   const activeRecipes = [];
+  const doubleCookNotes = [];
+
+  const sourceSlotCounts = {};
+  for (const srcKey of Object.values(batchLeftoverLinks || {})) {
+    if (srcKey) sourceSlotCounts[srcKey] = (sourceSlotCounts[srcKey] || 0) + 1;
+  }
 
   for (const day of DAYS_ORDER) {
     const slot = planMap[day] || { comida: 21, cena: 32 };
     const rLunch = byId.get((cubanaDay !== 'ninguno' && day === cubanaDay) ? 1 : Number(slot.comida));
     const rDinner = byId.get(Number(slot.cena));
-    if (rLunch) activeRecipes.push({ day: DAY_LABELS[day], meal: 'Comida', recipe: rLunch });
-    if (rDinner) activeRecipes.push({ day: DAY_LABELS[day], meal: 'Cena', recipe: rDinner });
+    if (rLunch && !batchLeftoverLinks[`${day}_comida`]) {
+      const mult = 1 + (sourceSlotCounts[`${day}_comida`] || 0);
+      if (mult > 1) doubleCookNotes.push(`${rLunch.name} (${DAY_LABELS[day]} ×${mult})`);
+      activeRecipes.push({ day: DAY_LABELS[day], meal: 'Comida', recipe: rLunch, mult });
+    }
+    if (rDinner && !batchLeftoverLinks[`${day}_cena`]) {
+      const mult = 1 + (sourceSlotCounts[`${day}_cena`] || 0);
+      if (mult > 1) doubleCookNotes.push(`${rDinner.name} (${DAY_LABELS[day]} ×${mult})`);
+      activeRecipes.push({ day: DAY_LABELS[day], meal: 'Cena', recipe: rDinner, mult });
+    }
   }
 
   const legumesList = activeRecipes.filter(x => x.recipe.category === 'legumbre');
@@ -2072,13 +2473,13 @@ export function generateBatchCookingPlan(planMap, diners = 2, recipes = RECIPES_
   const meatsList = activeRecipes.filter(x => x.recipe.category === 'ave_carne_magra');
   const fishList = activeRecipes.filter(x => x.recipe.category === 'pescado');
 
-  return [
+  const steps = [
     {
       phase: 'Minutos 00 – 15 · Mise en Place y Caldo Base Desgrasado',
       duration: '15 min',
       title: `Corte de hortalizas y olla de caldo para ${diners} comensales`,
       description: 'Lava y pica cebolla, puerro, zanahoria y pimientos de toda la semana. Pon a hervir 2 litros de caldo de verduras casero desgrasado que servirá de base sin grasa para estofados, cremas y patatas al horno.',
-      related_dishes: 'Base común para las 14 comidas semanales'
+      related_dishes: 'Base común para las comidas semanales'
     },
     {
       phase: 'Minutos 15 – 45 · Fuego Central: Legumbres y Salsa del Arroz a la Cubana',
@@ -2102,6 +2503,18 @@ export function generateBatchCookingPlan(planMap, diners = 2, recipes = RECIPES_
       related_dishes: creamsAndVeggies.slice(0, 3).map(v => v.recipe.name).join(' · ')
     }
   ];
+
+  if (doubleCookNotes.length > 0) {
+    steps.push({
+      phase: 'Ahorro Inteligente · Tápers de Doble Ración (Sobras Planificadas)',
+      duration: '0 min entre semana',
+      title: `Cocinado ×2 para recalentar en segundos (${doubleCookNotes.length} platos)`,
+      description: 'Divide los platos marcados en doble ración en dos tápers herméticos desde el principio (uno para consumir en la fecha base y otro para refrigerar 48-72 h o congelar).',
+      related_dishes: doubleCookNotes.join(' · ')
+    });
+  }
+
+  return steps;
 }
 
 /**

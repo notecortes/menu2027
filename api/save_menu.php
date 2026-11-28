@@ -11,9 +11,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/db.php';
 
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    sendJsonResponse(['ok' => true]);
-}
+requireHttpMethods(['POST']);
 
 try {
     $pdo = getDbConnection();
@@ -29,23 +27,48 @@ try {
         $season = sanitizeSeason((string)($input['season'] ?? 'primavera'));
         $diners = max(1, min(12, (int)($input['diners'] ?? 2)));
 
-        $wpStmt = $pdo->query("
-            SELECT wp.day_of_week, wp.meal_type, wp.recipe_id, r.kcal
-            FROM weekly_plans wp
-            INNER JOIN recipes r ON wp.recipe_id = r.id
-        ");
-        $rows = $wpStmt->fetchAll();
-
         $planMap = [];
         $totalMealsKcal = 0;
-        foreach ($rows as $r) {
-            $d = $r['day_of_week'];
-            $m = $r['meal_type'];
-            if (!isset($planMap[$d])) {
-                $planMap[$d] = [];
+
+        // Si el frontend envía el plan activo, validar sus recetas contra MySQL antes de guardar
+        if (isset($input['plan']) && is_array($input['plan'])) {
+            $kcalRows = $pdo->query("SELECT id, kcal FROM recipes")->fetchAll();
+            $kcalById = [];
+            foreach ($kcalRows as $kr) {
+                $kcalById[(int)$kr['id']] = (int)$kr['kcal'];
             }
-            $planMap[$d][$m] = (int)$r['recipe_id'];
-            $totalMealsKcal += (int)$r['kcal'];
+            $daysOrder = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
+            foreach ($daysOrder as $dayKey) {
+                $daySlots = $input['plan'][$dayKey] ?? null;
+                if (!is_array($daySlots)) continue;
+                $cId = (int)($daySlots['comida'] ?? 0);
+                $dId = (int)($daySlots['cena'] ?? 0);
+                if (isset($kcalById[$cId], $kcalById[$dId])) {
+                    $planMap[$dayKey] = ['comida' => $cId, 'cena' => $dId];
+                    $totalMealsKcal += $kcalById[$cId] + $kcalById[$dId];
+                }
+            }
+        }
+
+        if (count($planMap) < 7) {
+            $wpStmt = $pdo->query("
+                SELECT wp.day_of_week, wp.meal_type, wp.recipe_id, r.kcal
+                FROM weekly_plans wp
+                INNER JOIN recipes r ON wp.recipe_id = r.id
+            ");
+            $rows = $wpStmt->fetchAll();
+
+            $planMap = [];
+            $totalMealsKcal = 0;
+            foreach ($rows as $r) {
+                $d = $r['day_of_week'];
+                $m = $r['meal_type'];
+                if (!isset($planMap[$d])) {
+                    $planMap[$d] = [];
+                }
+                $planMap[$d][$m] = (int)$r['recipe_id'];
+                $totalMealsKcal += (int)$r['kcal'];
+            }
         }
 
         $avgDailyKcal = (int)round(($totalMealsKcal / 7) + 690);
@@ -80,6 +103,9 @@ try {
         }
 
         $planMap = json_decode((string)$saved['plan_json'], true) ?? [];
+        $validRecipeIds = array_flip(array_map('intval', $pdo->query("SELECT id FROM recipes")->fetchAll(PDO::FETCH_COLUMN)));
+
+        $pdo->beginTransaction();
         $upd = $pdo->prepare("UPDATE weekly_plans SET recipe_id = :rid, is_locked = :lck WHERE day_of_week = :day AND meal_type = :meal");
 
         foreach ($planMap as $day => $meals) {
@@ -88,6 +114,7 @@ try {
             foreach ($meals as $mealType => $rid) {
                 $safeMeal = sanitizeMealType((string)$mealType);
                 $recipeId = max(1, (int)$rid);
+                if (!isset($validRecipeIds[$recipeId])) continue;
                 $isCubana = ($recipeId === 1) ? 1 : 0;
                 $upd->execute([
                     ':rid'  => $recipeId,
@@ -97,6 +124,7 @@ try {
                 ]);
             }
         }
+        $pdo->commit();
 
         sendJsonResponse([
             'ok' => true,

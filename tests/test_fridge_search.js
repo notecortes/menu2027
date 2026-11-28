@@ -5,9 +5,21 @@
  * 3. Cumplimiento de Reglas Clínicas Mediterráneas
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   RECIPES_DB,
   INGREDIENTS_DB,
+  DAYS_ORDER,
+  DEFAULT_USER_PREFERENCES,
+  generateSeasonalWeeklyPlan,
+  evaluateWeeklyPlan,
+  aggregateShoppingList,
+  generateBatchCookingPlan,
+  getSupermarketEquivalent,
+  getCompatibleIngredientSwaps,
+  resolveAdaptedRecipe,
+  calculateWeeklyAdherence,
   searchRecipesByFridgeIngredients,
   verifyZeroForbiddenIngredients
 } from '../assets/js/engine.js';
@@ -150,6 +162,143 @@ const textResults = searchRecipesByFridgeIngredients({
 });
 assert(textResults.length > 0, `Búsqueda por texto libre ("salmón", "espinacas") encuentra ${textResults.length} recetas`);
 assert(textResults.some(r => r.recipe.name.toLowerCase().includes('salmón')), 'Encuentra recetas con salmón a partir del texto ingresado');
+
+// -----------------------------------------------------------------------------
+// BLOQUE 3: Enlaces Directos Reales, Coherencia Culinaria y Estacionalidad Estricta
+// -----------------------------------------------------------------------------
+console.log('\n--- TEST BLOQUE 3: Enlaces Directos, Coherencia y Estacionalidad ---');
+
+const allHaveDirectVerifiedArticle = RECIPES_DB.every(
+  r => r.source_url.startsWith('https://bonviveur.com/es/recetas/') || r.source_url.startsWith('https://www.directoalpaladar.com/')
+);
+assert(allHaveDirectVerifiedArticle, 'El 100% de las 200 recetas enlazan directamente a artículos reales en Bon Viveur o Directo al Paladar');
+
+const coldMethodPattern = /ensalada fr[ií]a|triturado en fr[ií]o|fresco sin fuego|asado en fr[ií]o|porra|salmorejo|gazpacho/i;
+const hotStepMistakes = RECIPES_DB.filter(r => {
+  if (!coldMethodPattern.test(`${r.cooking_method} ${r.name}`)) return false;
+  const txt = r.steps.map(s => s.instruction).join(' ');
+  return /emplata bien caliente|sirve bien caliente|cazuela baja/i.test(txt);
+});
+assertEquals(hotStepMistakes.length, 0, 'Ninguna receta fría contiene instrucciones erróneas de cocción o servicio caliente');
+
+const chickenMeatballs = RECIPES_DB.find(r => r.id === 116);
+assert(
+  Boolean(chickenMeatballs && chickenMeatballs.ingredients.some(i => i.ingredient_id === 49)),
+  'Receta #116 (Albóndigas de pollo) utiliza carne picada magra de pollo coherente (ID 49)'
+);
+
+const byId = new Map(RECIPES_DB.map(r => [r.id, r]));
+for (const season of ['primavera', 'verano', 'otono', 'invierno']) {
+  const plan = generateSeasonalWeeklyPlan(season);
+  const weekIds = new Set();
+  let offSeasonCount = 0;
+  for (const day of DAYS_ORDER) {
+    for (const meal of ['comida', 'cena']) {
+      const rid = Number(plan[day][meal]);
+      weekIds.add(rid);
+      const r = byId.get(rid);
+      if (!r || !r.seasons.split(',').map(s => s.trim()).includes(season)) {
+        offSeasonCount++;
+      }
+    }
+  }
+  assertEquals(weekIds.size, 14, `Planificación de ${season} mantiene 14 platos únicos sin repeticiones`);
+  assertEquals(offSeasonCount, 0, `Planificación de ${season} respeta al 100% los productos de temporada`);
+}
+
+// -----------------------------------------------------------------------------
+// BLOQUE 4: Nuevas Mejoras (Equivalencias, Sustituciones, Adherencia, Sobras ×2)
+// -----------------------------------------------------------------------------
+console.log('\n--- TEST BLOQUE 4: Equivalencias, Sustituciones, Adherencia y Batch Dual ---');
+
+assert(getSupermarketEquivalent(3, 350, 'g').includes('bote cristal'), 'Equivalencia comercial para garbanzos cocidos (bote 400 g)');
+assert(getSupermarketEquivalent(8, 12, 'ud').includes('docena'), 'Equivalencia comercial para 12 huevos (1 docena)');
+assert(getSupermarketEquivalent(9, 60, 'ml').includes('cucharadas soperas'), 'Equivalencia práctica para AOVE en ml');
+
+const salmonSwaps = getCompatibleIngredientSwaps(33, INGREDIENTS_DB);
+assert(salmonSwaps.some(s => s.id === 34) && salmonSwaps.every(s => s.id !== 33), 'Salmón ofrece sustitutos clínicos seguros (ej. Trucha) sin marisco');
+
+const baseSalmon = RECIPES_DB.find(r => r.id === 14);
+const adaptedSalmon = resolveAdaptedRecipe(baseSalmon, { 33: 34 }, INGREDIENTS_DB);
+assert(
+  adaptedSalmon.ingredients.some(i => i.ingredient_id === 34) && adaptedSalmon.kcal < baseSalmon.kcal,
+  `Sustituir Salmón → Trucha adapta ingredientes y recalcula calorías (${baseSalmon.kcal} → ${adaptedSalmon.kcal} kcal)`
+);
+
+const lentilRecipe = RECIPES_DB.find(r => r.id === 2);
+const adaptedChickpea = resolveAdaptedRecipe(lentilRecipe, { 2: 3 }, INGREDIENTS_DB);
+const adaptedChickpeaQty = adaptedChickpea.ingredients.find(i => i.ingredient_id === 3)?.amount_per_diner || 0;
+assert(adaptedChickpeaQty >= 140 && adaptedChickpeaQty <= 165, `Sustituir lenteja seca → garbanzo cocido ajusta proporción seco/cocido (${adaptedChickpeaQty} g)`);
+
+const testPlan = generateSeasonalWeeklyPlan('primavera');
+testPlan.lunes.cena = 14;
+const shopWithSwap = aggregateShoppingList(testPlan, 2, RECIPES_DB, INGREDIENTS_DB, DEFAULT_USER_PREFERENCES, { 14: { 33: 34 } });
+const fishNamesInShop = shopWithSwap.aisles['Pescadería'].map(i => i.ingredient_id);
+assert(fishNamesInShop.includes(34), 'Lista de la compra refleja la sustitución personalizada (Trucha ID 34)');
+assert(
+  Object.values(shopWithSwap.aisles).flat().every(item => typeof item.supermarket_equivalent === 'string'),
+  'Todos los ítems de aggregateShoppingList incluyen propiedad supermarket_equivalent'
+);
+
+testPlan.jueves.comida = testPlan.martes.comida;
+const batchEval = evaluateWeeklyPlan(testPlan, DEFAULT_USER_PREFERENCES, DEFAULT_USER_PREFERENCES, {
+  batchLeftoverLinks: { jueves_comida: 'martes_comida' }
+});
+assertEquals(batchEval.compliance.leftover_slots_count, 1, 'Evaluación semanal contabiliza 1 hueco de sobras inteligentes');
+assert(batchEval.compliance.saved_prep_minutes > 0, `Sobras planificadas ahorran tiempo de cocina (${batchEval.compliance.saved_prep_minutes} min)`);
+assertEquals(batchEval.compliance.no_repeats_in_week, true, 'La semana con sobras intencionadas mantiene cumplimiento de variedad');
+
+const batchTimeline = generateBatchCookingPlan(testPlan, 2, RECIPES_DB, DEFAULT_USER_PREFERENCES, { jueves_comida: 'martes_comida' });
+assert(batchTimeline.length === 5, 'Timeline de Batch Cooking incorpora la fase de doble ración cuando hay sobras asignadas');
+
+const adherence = calculateWeeklyAdherence(batchEval, {
+  lunes_comida: true,
+  lunes_cena: true,
+  martes_comida: true,
+  martes_cena: true,
+  miercoles_comida: true,
+  miercoles_cena: true,
+  jueves_comida: true
+});
+assertEquals(adherence.completed_count, 7, 'Registro diario contabiliza 7 platos cumplidos');
+assertEquals(adherence.adherence_pct, 50, 'Cálculo de adherencia semanal es exactamente 50% con 7/14 tomas');
+
+// -----------------------------------------------------------------------------
+// BLOQUE 5: Coherencia Visual de Imágenes y Caché Offline
+// -----------------------------------------------------------------------------
+console.log('\n--- TEST BLOQUE 5: Verificación de Imágenes por Tipo de Plato y Caché PWA ---');
+
+const swContent = fs.readFileSync(path.resolve('sw.js'), 'utf8');
+let allImagesExist = true;
+let allImagesCached = true;
+for (const r of RECIPES_DB) {
+  const relPath = r.image_url;
+  const fullPath = path.resolve(relPath);
+  if (!fs.existsSync(fullPath) || fs.statSync(fullPath).size < 10000) {
+    allImagesExist = false;
+  }
+  if (!swContent.includes(`'${relPath}'`)) {
+    allImagesCached = false;
+  }
+}
+assert(allImagesExist, 'El 100% de las 200 recetas enlazan con una imagen JPG real existente en assets/img/');
+assert(allImagesCached, 'Todas las imágenes referenciadas están incluidas en la caché offline de sw.js');
+
+const recipeImgById = new Map(RECIPES_DB.map(r => [r.id, r.image_url]));
+assertEquals(recipeImgById.get(4), 'assets/img/potaje_alubias.jpg', 'Potaje de alubias (ID 4) usa foto de potaje caliente y no de ensalada fría');
+assertEquals(recipeImgById.get(9), 'assets/img/ensalada_garbanzos.jpg', 'Pipirrana con garbanzos (ID 9) usa foto específica de ensalada de garbanzos');
+assertEquals(recipeImgById.get(54), 'assets/img/ensalada_lentejas.jpg', 'Ensalada de lentejas (ID 54) usa foto específica de lentejas');
+assertEquals(recipeImgById.get(17), 'assets/img/sardinas_boquerones.jpg', 'Sardinas al horno (ID 17) usa foto real de sardinas y no de salmón/atún');
+assertEquals(recipeImgById.get(14), 'assets/img/salmon_plancha.jpg', 'Salmón al papillote (ID 14) usa foto exclusiva de salmón');
+assertEquals(recipeImgById.get(72), 'assets/img/pescado_salsa.jpg', 'Merluza en salsa verde (ID 72) usa foto de cazuela en salsa verde');
+assertEquals(recipeImgById.get(24), 'assets/img/brochetas_pollo.jpg', 'Pinchos morunos de pollo (ID 24) usa foto de brochetas');
+assertEquals(recipeImgById.get(27), 'assets/img/lomo_plancha.jpg', 'Lomo magro a la plancha (ID 27) usa foto de lomo de cerdo');
+assertEquals(recipeImgById.get(36), 'assets/img/menestra_judias.jpg', 'Menestra navarra (ID 36) usa foto de menestra con huevo poché y jamón');
+assertEquals(recipeImgById.get(142), 'assets/img/menestra_judias.jpg', 'Corazones de alcachofa (ID 142) ya no muestra crema de verduras');
+assertEquals(recipeImgById.get(186), 'assets/img/paella_huerta_pollo.jpg', 'Arroz seco de la huerta (ID 186) usa foto de paella sin marisco');
+assertEquals(recipeImgById.get(191), 'assets/img/arroz_caldoso_huerta.jpg', 'Arròs amb bledes (ID 191) usa foto de arroz caldoso valenciano');
+assertEquals(recipeImgById.get(37), 'assets/img/crema_calabaza.jpg', 'Crema suave de calabaza (ID 37) usa foto de crema naranja con huevo mollet');
+assertEquals(recipeImgById.get(158), 'assets/img/sopa_castellana.jpg', 'Sopa de ajo castellana (ID 158) usa foto de sopa clara sin pan');
 
 // -----------------------------------------------------------------------------
 // RESUMEN FINAL

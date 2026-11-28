@@ -10,9 +10,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/db.php';
 
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    sendJsonResponse(['ok' => true]);
-}
+requireHttpMethods(['GET', 'POST']);
 
 try {
     $pdo = getDbConnection();
@@ -63,7 +61,7 @@ try {
         if (($meal === 'comida' && $targetCategory === 'legumbre') || ($meal === 'cena' && $targetCategory === 'pescado')) {
             $altSql = "
                 SELECT id, slug, name, category, meal_slot, seasons, kcal, protein_g, carbs_g, fat_g, prep_minutes, cooking_method, image_url, source_name, source_url, chef_tip,
-                       FIND_IN_SET(:season, seasons) AS matches_season
+                       (FIND_IN_SET(:season, seasons) > 0) AS matches_season
                 FROM recipes
                 WHERE category = :cat AND is_friday_fixed = 0 $excludeClause
                 ORDER BY matches_season DESC, prep_minutes ASC, kcal ASC
@@ -73,7 +71,7 @@ try {
         } else {
             $altSql = "
                 SELECT id, slug, name, category, meal_slot, seasons, kcal, protein_g, carbs_g, fat_g, prep_minutes, cooking_method, image_url, source_name, source_url, chef_tip,
-                       FIND_IN_SET(:season, seasons) AS matches_season
+                       (FIND_IN_SET(:season, seasons) > 0) AS matches_season
                 FROM recipes
                 WHERE category IN ('ave_carne_magra', 'verdura_huevo')
                   AND meal_slot IN $slotFilter
@@ -87,11 +85,7 @@ try {
 
         $alternatives = $altStmt->fetchAll();
         foreach ($alternatives as &$alt) {
-            if (empty($alt['source_url']) || str_contains((string)$alt['source_url'], 'dietamediterranea.com') || str_contains((string)$alt['source_url'], 'alimentosdespana.es')) {
-                $clean = trim(preg_replace('/\s*\([^)]*\)/', '', (string)$alt['name']));
-                $clean = trim(preg_replace('/(sin grasa|sin fritura|ligero|ligera|medida|al natural|con fondo)/i', '', $clean));
-                $alt['source_url'] = 'https://cookpad.com/es/buscar/' . rawurlencode($clean ?: (string)$alt['name']);
-            }
+            sanitizeRecipeSourceMetadata($alt);
         }
         unset($alt);
 
@@ -108,6 +102,7 @@ try {
     }
 
     // POST actions
+    requireHttpMethods(['POST']);
     $input = readJsonInput();
     $action = (string)($input['action'] ?? 'quick_swap');
     $season = sanitizeSeason((string)($input['season'] ?? 'primavera'));
@@ -117,6 +112,12 @@ try {
         $meal = sanitizeMealType((string)($input['meal'] ?? 'comida'));
         $newRecipeId = max(1, (int)($input['recipe_id'] ?? 0));
 
+        $chk = $pdo->prepare("SELECT id FROM recipes WHERE id = :id LIMIT 1");
+        $chk->execute([':id' => $newRecipeId]);
+        if (!$chk->fetch()) {
+            sendJsonResponse(['ok' => false, 'error' => 'La receta solicitada no existe.'], 404);
+        }
+
         $upd = $pdo->prepare("UPDATE weekly_plans SET recipe_id = :rid WHERE day_of_week = :day AND meal_type = :meal");
         $upd->execute([':rid' => $newRecipeId, ':day' => $day, ':meal' => $meal]);
 
@@ -124,6 +125,8 @@ try {
     }
 
     if ($action === 'sync_plan' && isset($input['plan']) && is_array($input['plan'])) {
+        $validRecipeIds = array_flip(array_map('intval', $pdo->query("SELECT id FROM recipes")->fetchAll(PDO::FETCH_COLUMN)));
+        $pdo->beginTransaction();
         $upd = $pdo->prepare("UPDATE weekly_plans SET recipe_id = :rid, is_locked = :lck WHERE day_of_week = :day AND meal_type = :meal");
         $arrozDayRaw = strtolower(trim((string)($input['arroz_cubana_day'] ?? 'viernes')));
         $arrozDay = ($arrozDayRaw === 'ninguno') ? 'ninguno' : sanitizeDayOfWeek($arrozDayRaw, 'viernes');
@@ -131,13 +134,20 @@ try {
             if (!is_array($meals)) continue;
             $safeDay = sanitizeDayOfWeek((string)$day);
             if (isset($meals['comida'])) {
-                $isLocked = ($safeDay === $arrozDay && $arrozDay !== 'ninguno') ? 1 : 0;
-                $upd->execute([':rid' => (int)$meals['comida'], ':lck' => $isLocked, ':day' => $safeDay, ':meal' => 'comida']);
+                $cid = (int)$meals['comida'];
+                if (isset($validRecipeIds[$cid])) {
+                    $isLocked = ($safeDay === $arrozDay && $arrozDay !== 'ninguno') ? 1 : 0;
+                    $upd->execute([':rid' => $cid, ':lck' => $isLocked, ':day' => $safeDay, ':meal' => 'comida']);
+                }
             }
             if (isset($meals['cena'])) {
-                $upd->execute([':rid' => (int)$meals['cena'], ':lck' => 0, ':day' => $safeDay, ':meal' => 'cena']);
+                $did = (int)$meals['cena'];
+                if (isset($validRecipeIds[$did])) {
+                    $upd->execute([':rid' => $did, ':lck' => 0, ':day' => $safeDay, ':meal' => 'cena']);
+                }
             }
         }
+        $pdo->commit();
         sendJsonResponse(['ok' => true, 'message' => 'Plan semanal sincronizado en base de datos.']);
     }
 
@@ -170,7 +180,7 @@ try {
             $q = $pdo->prepare("
                 SELECT id FROM recipes
                 WHERE category = :cat AND is_friday_fixed = 0 $excludeClause
-                ORDER BY FIND_IN_SET(:season, seasons) DESC, RAND()
+                ORDER BY (FIND_IN_SET(:season, seasons) > 0) DESC, RAND()
                 LIMIT 1
             ");
             $q->execute([':cat' => $cat, ':season' => $season]);
@@ -181,7 +191,7 @@ try {
                   AND meal_slot IN $slotFilter
                   AND is_friday_fixed = 0
                   $excludeClause
-                ORDER BY FIND_IN_SET(:season, seasons) DESC, RAND()
+                ORDER BY (FIND_IN_SET(:season, seasons) > 0) DESC, RAND()
                 LIMIT 1
             ");
             $q->execute([':season' => $season]);
@@ -205,19 +215,19 @@ try {
             ? $input['fish_nights']
             : ['martes', 'jueves'];
 
-        $legStmt = $pdo->prepare("SELECT id FROM recipes WHERE category = 'legumbre' ORDER BY FIND_IN_SET(:s, seasons) DESC, RAND() LIMIT 7");
+        $legStmt = $pdo->prepare("SELECT id FROM recipes WHERE category = 'legumbre' ORDER BY (FIND_IN_SET(:s, seasons) > 0) DESC, RAND() LIMIT 7");
         $legStmt->execute([':s' => $season]);
         $legIds = array_column($legStmt->fetchAll(), 'id');
 
-        $fishStmt = $pdo->prepare("SELECT id FROM recipes WHERE category = 'pescado' ORDER BY FIND_IN_SET(:s, seasons) DESC, RAND() LIMIT 7");
+        $fishStmt = $pdo->prepare("SELECT id FROM recipes WHERE category = 'pescado' ORDER BY (FIND_IN_SET(:s, seasons) > 0) DESC, RAND() LIMIT 7");
         $fishStmt->execute([':s' => $season]);
         $fishIds = array_column($fishStmt->fetchAll(), 'id');
 
-        $lunchStmt = $pdo->prepare("SELECT id FROM recipes WHERE category IN ('ave_carne_magra','verdura_huevo') AND meal_slot IN ('lunch','both') AND is_friday_fixed = 0 ORDER BY FIND_IN_SET(:s, seasons) DESC, RAND() LIMIT 14");
+        $lunchStmt = $pdo->prepare("SELECT id FROM recipes WHERE category IN ('ave_carne_magra','verdura_huevo') AND meal_slot IN ('lunch','both') AND is_friday_fixed = 0 ORDER BY (FIND_IN_SET(:s, seasons) > 0) DESC, RAND() LIMIT 14");
         $lunchStmt->execute([':s' => $season]);
         $otherLunches = array_column($lunchStmt->fetchAll(), 'id');
 
-        $dinnerStmt = $pdo->prepare("SELECT id FROM recipes WHERE category IN ('ave_carne_magra','verdura_huevo') AND meal_slot IN ('dinner','both') AND is_friday_fixed = 0 ORDER BY FIND_IN_SET(:s, seasons) DESC, RAND() LIMIT 14");
+        $dinnerStmt = $pdo->prepare("SELECT id FROM recipes WHERE category IN ('ave_carne_magra','verdura_huevo') AND meal_slot IN ('dinner','both') AND is_friday_fixed = 0 ORDER BY (FIND_IN_SET(:s, seasons) > 0) DESC, RAND() LIMIT 14");
         $dinnerStmt->execute([':s' => $season]);
         $otherDinners = array_column($dinnerStmt->fetchAll(), 'id');
 

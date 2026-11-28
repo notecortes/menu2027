@@ -4,6 +4,14 @@
  * 100% compatible con servidores compartidos (cPanel, Plesk, Hostinger, Raiola) y Docker (puerto 6666).
  */
 declare(strict_types=1);
+
+if (!headers_sent()) {
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: geolocation=(), microphone=(), camera=()');
+    header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'");
+}
 ?><!doctype html>
 <html lang="es" data-theme="light">
   <head>
@@ -142,6 +150,11 @@ declare(strict_types=1);
             <span class="metric-value" id="metric-exclusions">200 Recetas · 0% Marisco</span>
             <span class="metric-sub">Sin bacalao, sin rape, sin repetición</span>
           </div>
+          <div class="metric-cell">
+            <span class="metric-title">Adherencia Semanal</span>
+            <span class="metric-value tabular-nums" id="metric-adherence">0/14 cumplidos (0%)</span>
+            <span class="metric-sub" id="metric-adherence-sub">Marca ✓ al completar cada toma</span>
+          </div>
         </div>
 
         <div class="mobile-day-strip" id="mobile-day-tabs" aria-label="Seleccionar día de la semana"></div>
@@ -179,6 +192,7 @@ declare(strict_types=1);
             <button type="button" class="sort-chip" data-catalog-sort="easiest">Más fáciles</button>
             <button type="button" class="sort-chip" data-catalog-sort="fastest">Menos tiempo (rápidas)</button>
             <button type="button" class="sort-chip" data-catalog-sort="kcal">Menos calorías</button>
+            <button type="button" class="sort-chip" id="catalog-season-only-btn" aria-pressed="false">🌱 Solo temporada</button>
           </div>
         </div>
 

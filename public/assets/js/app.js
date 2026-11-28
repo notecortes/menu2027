@@ -19,6 +19,9 @@ import {
   sortRecipesList,
   evaluateWeeklyPlan,
   calculateClinicalTargets,
+  calculateWeeklyAdherence,
+  getCompatibleIngredientSwaps,
+  resolveAdaptedRecipe,
   getCompatibleAlternatives,
   generateSeasonalWeeklyPlan,
   aggregateShoppingList,
@@ -38,7 +41,10 @@ const STORAGE_KEYS = {
   LOCKED_SLOTS: 'meddiet_locked_slots_v1',
   CUSTOM_SHOPPING: 'meddiet_custom_shopping_v1',
   CLINICAL_PROFILE: 'meddiet_clinical_profile_v1',
-  FRIDGE_INGREDIENTS: 'meddiet_fridge_ingredients_v1'
+  FRIDGE_INGREDIENTS: 'meddiet_fridge_ingredients_v1',
+  COMPLETED_SLOTS: 'meddiet_completed_slots_v1',
+  INGREDIENT_OVERRIDES: 'meddiet_ingredient_overrides_v1',
+  BATCH_LEFTOVERS: 'meddiet_batch_leftovers_v1'
 };
 
 // Ingredientes básicos de despensa que suelen tenerse en casa
@@ -51,6 +57,7 @@ const state = {
   diners: Math.max(1, Math.min(12, parseInt(localStorage.getItem(STORAGE_KEYS.DINERS) || '2', 10))),
   selectedMobileDay: 'lunes',
   catalogCategoryFilter: 'all',
+  catalogSeasonOnly: false,
   catalogSortBy: 'recommended',
   catalogSearchQuery: '',
   alternativesSortBy: 'recommended',
@@ -62,6 +69,9 @@ const state = {
   customShoppingItems: loadStoredCustomShopping(),
   hidePantryBasics: false,
   clinicalProfile: loadStoredClinicalProfile(),
+  completedSlots: loadStoredObject(STORAGE_KEYS.COMPLETED_SLOTS),
+  ingredientOverrides: loadStoredObject(STORAGE_KEYS.INGREDIENT_OVERRIDES),
+  batchLeftoverLinks: loadStoredObject(STORAGE_KEYS.BATCH_LEFTOVERS),
   fridgeIngredients: loadStoredFridgeIngredients(),
   fridgeIgnorePantry: true,
   fridgeMealSlotFilter: 'all',
@@ -74,12 +84,15 @@ const state = {
   activePdfMode: 'fridge-landscape', // 'fridge-landscape' | 'recipes-booklet'
   // Borrador temporal dentro del modal de preferencias
   draftPrefs: null,
-  // Estado para Modo Cocina y Temporizador
+  // Estado para Modo Cocina, Temporizador, Wake Lock y Voz
   cookingRecipe: null,
   cookingStepIndex: 0,
   timerRemainingSec: 0,
   timerIntervalId: null,
-  timerRunning: false
+  timerRunning: false,
+  wakeLockEnabled: true,
+  wakeLockSentinel: null,
+  speechActive: false
 };
 
 state.planMap = loadStoredPlan(state.preferences);
@@ -303,7 +316,93 @@ function saveClinicalProfile() {
 }
 
 /**
- * Intenta consultar el backend PHP (/api/*.php) cuando corre bajo Apache/PHP (Docker 6666 o cPanel).
+ * Carga de forma segura un objeto JSON almacenado en localStorage.
+ *
+ * @param {string} key - Clave de almacenamiento
+ * @returns {Object} Objeto recuperado o diccionario vacío
+ */
+function loadStoredObject(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    }
+  } catch (_) {}
+  return {};
+}
+
+/**
+ * Persiste en localStorage los platos marcados como cumplidos esta semana.
+ */
+function saveCompletedSlots() {
+  localStorage.setItem(STORAGE_KEYS.COMPLETED_SLOTS, JSON.stringify(state.completedSlots));
+}
+
+/**
+ * Persiste las sustituciones personalizadas de ingredientes por receta.
+ */
+function saveIngredientOverrides() {
+  localStorage.setItem(STORAGE_KEYS.INGREDIENT_OVERRIDES, JSON.stringify(state.ingredientOverrides));
+}
+
+/**
+ * Persiste los enlaces de sobras inteligentes (cocinado doble ración).
+ */
+function saveBatchLeftoverLinks() {
+  localStorage.setItem(STORAGE_KEYS.BATCH_LEFTOVERS, JSON.stringify(state.batchLeftoverLinks));
+}
+
+/**
+ * Elimina cualquier vínculo de sobras asociado a un hueco cuando este se modifica.
+ *
+ * @param {string} day - Día de la semana
+ * @param {string} mealType - 'comida' o 'cena'
+ */
+function clearLeftoverLinksForSlot(day, mealType) {
+  const targetKey = `${day}_${mealType}`;
+  let changed = false;
+  if (state.batchLeftoverLinks[targetKey]) {
+    delete state.batchLeftoverLinks[targetKey];
+    changed = true;
+  }
+  for (const [dstKey, srcKey] of Object.entries(state.batchLeftoverLinks)) {
+    if (srcKey === targetKey) {
+      delete state.batchLeftoverLinks[dstKey];
+      changed = true;
+    }
+  }
+  if (changed) saveBatchLeftoverLinks();
+}
+
+/**
+ * Alterna el registro de plato cumplido/cocinado hoy y actualiza métricas de adherencia.
+ *
+ * @param {string} day - Día de la semana
+ * @param {string} mealType - 'comida' o 'cena'
+ */
+function toggleCompletedSlot(day, mealType) {
+  const key = `${day}_${mealType}`;
+  if (state.completedSlots[key]) {
+    delete state.completedSlots[key];
+  } else {
+    state.completedSlots[key] = true;
+  }
+  saveCompletedSlots();
+  renderPlannerView();
+  const isNowDone = Boolean(state.completedSlots[key]);
+  showToast(
+    isNowDone
+      ? `✓ Plato de ${DAY_LABELS[day]} (${mealType}) registrado como cumplido.`
+      : `Registro de ${DAY_LABELS[day]} (${mealType}) desmarcado.`
+  );
+}
+
+/**
+ * Intenta consultar el backend PHP (/api/*.php) cuando corre bajo Apache/PHP (Docker o cPanel).
+ * Solo deshabilita el modo servidor ante fallos de red, errores 5xx o respuestas no JSON.
  */
 async function apiFetch(endpoint, options = {}) {
   if (state.phpBackendAvailable === false) {
@@ -315,11 +414,17 @@ async function apiFetch(endpoint, options = {}) {
       ...options
     });
     const contentType = res.headers.get('content-type') || '';
-    if (!res.ok || !contentType.includes('application/json')) {
+    if (!contentType.includes('application/json') || res.status >= 500) {
       state.phpBackendAvailable = false;
       return null;
     }
     const data = await res.json();
+    if (!res.ok) {
+      if (data && typeof data.ok === 'boolean') {
+        state.phpBackendAvailable = true;
+      }
+      return null;
+    }
     if (data && typeof data.ok === 'boolean') {
       state.phpBackendAvailable = true;
       return data;
@@ -330,6 +435,21 @@ async function apiFetch(endpoint, options = {}) {
     state.phpBackendAvailable = false;
     return null;
   }
+}
+
+/**
+ * Envuelve una función para evitar múltiples ejecuciones seguidas durante tecleo rápido.
+ *
+ * @param {Function} fn - Función a diferir
+ * @param {number} [delayMs=150] - Retardo en milisegundos
+ * @returns {Function}
+ */
+function createDebounce(fn, delayMs = 150) {
+  let timer = null;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), delayMs);
+  };
 }
 
 function showToast(message) {
@@ -457,8 +577,12 @@ function updateControlsUI() {
  * Renderiza la vista principal del Planificador Semanal (7 días, 14 tomas) + auditoría nutricional.
  */
 function renderPlannerView() {
-  const evaluation = evaluateWeeklyPlan(state.planMap, state.preferences);
+  const evaluation = evaluateWeeklyPlan(state.planMap, state.preferences, state.preferences, {
+    ingredientOverrides: state.ingredientOverrides,
+    batchLeftoverLinks: state.batchLeftoverLinks
+  });
   const { days, compliance } = evaluation;
+  const adherence = calculateWeeklyAdherence(evaluation, state.completedSlots, state.clinicalProfile);
   const prefs = state.preferences;
 
   // Actualizar barra de resumen de preferencias
@@ -566,7 +690,12 @@ function renderPlannerView() {
 function renderMealSlotHTML(day, mealType, recipe) {
   const arrozDay = state.preferences.arroz_cubana_day;
   const isFixedCubanaSlot = arrozDay !== 'ninguno' && day === arrozDay && mealType === 'comida';
-  const isUserLocked = Boolean(state.lockedSlots[`${day}_${mealType}`]);
+  const slotKey = `${day}_${mealType}`;
+  const isUserLocked = Boolean(state.lockedSlots[slotKey]);
+  const isCompleted = Boolean(state.completedSlots[slotKey]);
+  const leftoverFrom = state.batchLeftoverLinks[slotKey] || null;
+  const isDoubleCookSource = Object.values(state.batchLeftoverLinks).includes(slotKey);
+  const hasIngredientSwaps = Boolean(recipe.active_swaps && recipe.active_swaps.length > 0);
   const mealLabel = mealType === 'comida' ? 'Comida' : 'Cena';
   const isFav = isFavoriteRecipe(recipe.id);
 
@@ -579,7 +708,12 @@ function renderMealSlotHTML(day, mealType, recipe) {
   };
 
   let ruleNotice = '';
-  if (isFixedCubanaSlot) {
+  if (leftoverFrom) {
+    const [srcDay] = leftoverFrom.split('_');
+    ruleNotice = `<span class="slot-rule-tag is-leftover" title="Sobras del ${DAY_LABELS[srcDay] || srcDay}: solo recalentar">♻️ Sobras ${DAY_LABELS[srcDay] || srcDay}</span>`;
+  } else if (isDoubleCookSource) {
+    ruleNotice = `<span class="slot-rule-tag is-batch-double" title="Cocinar doble ración para aprovechar en otro día">🍲 Cocinar ×2</span>`;
+  } else if (isFixedCubanaSlot) {
     ruleNotice = `<span class="slot-rule-tag is-fixed-friday">Fijo ${DAY_LABELS[day]}</span>`;
   } else if (isUserLocked) {
     ruleNotice = `<span class="slot-rule-tag is-fixed-friday">🔒 Fijado</span>`;
@@ -592,7 +726,7 @@ function renderMealSlotHTML(day, mealType, recipe) {
   }
 
   return `
-    <div class="meal-slot" data-slot="${day}-${mealType}">
+    <div class="meal-slot ${isCompleted ? 'is-completed' : ''} ${leftoverFrom ? 'is-leftover-slot' : ''}" data-slot="${day}-${mealType}">
       <div>
         <div class="slot-kicker">
           <span class="slot-type-label">${mealLabel}</span>
@@ -632,7 +766,6 @@ function renderMealSlotHTML(day, mealType, recipe) {
               alt="${escapeHtml(recipe.name)}"
               loading="lazy"
               referrerpolicy="no-referrer"
-              onerror="this.onerror=null;this.src='assets/img/verduras.jpg';"
             />
           </button>
         </div>
@@ -644,27 +777,57 @@ function renderMealSlotHTML(day, mealType, recipe) {
           <h3 class="slot-recipe-title">${escapeHtml(recipe.name)}</h3>
         </button>
         <p class="slot-meta-line tabular-nums">
-          ${recipe.kcal} kcal · ${recipe.prep_minutes}m · ★${recipe.rating || '4.8'}
+          ${recipe.kcal} kcal · ${leftoverFrom ? '3m (recalentar)' : `${recipe.prep_minutes}m`} · ★${recipe.rating || '4.8'}${hasIngredientSwaps ? ' · 🔄' : ''}
         </p>
       </div>
 
-      <div class="slot-actions">
+      <div class="slot-actions slot-actions-extended">
         <button
           type="button"
-          class="slot-btn"
-          data-quick-swap="${day}:${mealType}"
-          aria-label="Cambiar plato de ${DAY_LABELS[day]} ${mealType}"
+          class="slot-btn ${isCompleted ? 'is-done' : ''}"
+          data-toggle-completed="${day}:${mealType}"
+          title="${isCompleted ? 'Desmarcar plato cumplido' : 'Marcar como plato cumplido hoy'}"
+          aria-pressed="${isCompleted}"
         >
-          Cambiar
+          ${isCompleted ? '✓ Hecho' : '○ Cumplir'}
         </button>
-        <button
-          type="button"
-          class="slot-btn"
-          data-open-alternatives="${day}:${mealType}"
-          aria-label="Ver todas las opciones para ${DAY_LABELS[day]} ${mealType}"
-        >
-          Opciones
-        </button>
+        ${leftoverFrom ? `
+          <button
+            type="button"
+            class="slot-btn"
+            data-clear-leftover="${day}:${mealType}"
+            title="Volver a asignar una receta distinta en este hueco"
+          >
+            ♻️ Quitar sobras
+          </button>
+        ` : `
+          <button
+            type="button"
+            class="slot-btn"
+            data-quick-swap="${day}:${mealType}"
+            aria-label="Cambiar plato de ${DAY_LABELS[day]} ${mealType}"
+          >
+            Cambiar
+          </button>
+          <button
+            type="button"
+            class="slot-btn"
+            data-open-alternatives="${day}:${mealType}"
+            aria-label="Ver todas las opciones para ${DAY_LABELS[day]} ${mealType}"
+          >
+            Opciones
+          </button>
+          ${!isFixedCubanaSlot ? `
+            <button
+              type="button"
+              class="slot-btn ${isDoubleCookSource ? 'is-batch-active' : ''}"
+              data-open-double-batch="${day}:${mealType}"
+              title="Cocinar doble ración aquí y aprovechar las sobras otro día de la semana"
+            >
+              🍲 ×2
+            </button>
+          ` : ''}
+        `}
       </div>
     </div>
   `;
@@ -700,6 +863,7 @@ async function handleQuickSwap(day, mealType) {
   const targetPool = preferredPool.length > 0 ? preferredPool : pool;
   const chosen = targetPool[Math.floor(Math.random() * Math.min(12, targetPool.length))];
 
+  clearLeftoverLinksForSlot(day, mealType);
   state.planMap[day][mealType] = chosen.id;
   savePlanToStorage();
 
@@ -813,7 +977,7 @@ function renderAlternativesModalContent() {
               >
                 ${isFav ? '★' : '☆'}
               </button>
-              <img src="${resolveImagePath(r.image_url)}" alt="${escapeHtml(r.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='assets/img/verduras.jpg';" />
+              <img src="${resolveImagePath(r.image_url)}" alt="${escapeHtml(r.name)}" loading="lazy" referrerpolicy="no-referrer" />
             </div>
             <div class="recipe-card-body">
               <p class="recipe-card-kicker tabular-nums">
@@ -854,6 +1018,7 @@ async function applyAlternativeSelection(day, mealType, recipeId) {
     state.preferences.arroz_cubana_day = 'ninguno';
     savePreferencesToStorage();
   }
+  clearLeftoverLinksForSlot(day, mealType);
   state.planMap[day][mealType] = numericId;
   savePlanToStorage();
 
@@ -1062,8 +1227,12 @@ async function applyPreferences(shouldRegenerateWeek) {
  */
 function openRecipeDetailModal(recipeId) {
   const numericId = Number(recipeId);
-  const recipe = RECIPES_DB.find(r => r.id === numericId);
-  if (!recipe) return;
+  const baseRecipe = RECIPES_DB.find(r => r.id === numericId);
+  if (!baseRecipe) return;
+
+  const recipeOverrides = state.ingredientOverrides[baseRecipe.id] || {};
+  const recipe = resolveAdaptedRecipe(baseRecipe, recipeOverrides, INGREDIENTS_DB);
+  const hasSwaps = Boolean(recipe.active_swaps && recipe.active_swaps.length > 0);
 
   const ingById = new Map(INGREDIENTS_DB.map(i => [i.id, i]));
   const modal = document.getElementById('recipe-detail-modal');
@@ -1075,13 +1244,44 @@ function openRecipeDetailModal(recipeId) {
   const isFav = isFavoriteRecipe(recipe.id);
 
   if (titleEl) {
-    titleEl.textContent = recipe.name;
+    titleEl.textContent = hasSwaps ? `${recipe.name} (Adaptada)` : recipe.name;
   }
 
+  const swappableControls = [];
   const scaledIngredientsHTML = recipe.ingredients.map(ri => {
     const ing = ingById.get(ri.ingredient_id);
     if (!ing) return '';
     const scaled = formatGastronomicAmount(ri.amount_per_diner * state.diners, ing.unit, ing.rounding_step);
+    const origId = Number(ri.swapped_from_id || ri.ingredient_id);
+    const currentId = Number(ri.ingredient_id);
+    const swapOptions = getCompatibleIngredientSwaps(origId, INGREDIENTS_DB);
+
+    if (swapOptions.length > 0) {
+      const origMeta = ingById.get(origId);
+      const allGroupOptions = [origMeta, ...swapOptions].filter(Boolean);
+      swappableControls.push(`
+        <div class="ing-swap-row">
+          <span class="ing-swap-label">Cambiar <strong>${escapeHtml((origMeta?.name || ing.name).split(' (')[0])}</strong> por:</span>
+          <div class="ing-swap-chips">
+            ${allGroupOptions.map(opt => {
+              const isSelected = Number(opt.id) === currentId;
+              const shortLabel = opt.name.split(' (')[0].replace(/^(Lomos de |Filetes de |Pechuga de |Solomillo o pechuga de |Lomo de |Corazones de )/i, '');
+              return `
+                <button
+                  type="button"
+                  class="ing-swap-chip ${isSelected ? 'is-active' : ''}"
+                  data-swap-recipe-ing="${baseRecipe.id}:${origId}:${opt.id}"
+                  aria-pressed="${isSelected}"
+                >
+                  ${isSelected ? '✓ ' : ''}${escapeHtml(shortLabel)}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `);
+    }
+
     return `
       <li class="ing-row">
         <div>
@@ -1109,7 +1309,7 @@ function openRecipeDetailModal(recipeId) {
   bodyEl.innerHTML = `
     <div class="recipe-hero-split">
       <div class="recipe-hero-img-wrap">
-        <img src="${resolveImagePath(recipe.image_url)}" alt="${escapeHtml(recipe.name)}" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='assets/img/verduras.jpg';" />
+        <img src="${resolveImagePath(recipe.image_url)}" alt="${escapeHtml(recipe.name)}" referrerpolicy="no-referrer" />
       </div>
       <div class="recipe-macros-panel">
         <div>
@@ -1144,17 +1344,17 @@ function openRecipeDetailModal(recipeId) {
         <div class="recipe-source-badge" style="display: flex; flex-direction: column; gap: 0.5rem; align-items: flex-start;">
           <div style="width: 100%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
             <div>
-              <span class="slot-meta-line" style="display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); font-weight: 700;">Fuente y Aval Gastronómico:</span>
-              <strong style="color: var(--text-primary); font-size: 0.88rem;">${escapeHtml(recipe.source_name || 'Tradición Culinaria Española · Directo al Paladar / Cookpad')}</strong>
+              <span class="slot-meta-line" style="display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); font-weight: 700;">Referencia Culinaria Verificada:</span>
+              <strong style="color: var(--text-primary); font-size: 0.88rem;">${escapeHtml(recipe.source_name || 'Bon Viveur / Directo al Paladar')}</strong>
             </div>
             <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
               ${recipe.source_url ? `
-                <a href="${escapeHtml(recipe.source_url)}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="font-size: 0.78rem; padding: 0.35rem 0.65rem;" title="Consultar recetas de ${escapeHtml(recipe.name)} en Cookpad">
-                  🥘 Ver en Cookpad ↗
+                <a href="${escapeHtml(recipe.source_url)}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="font-size: 0.78rem; padding: 0.35rem 0.65rem;" title="Abrir receta completa verificada en ${escapeHtml(recipe.source_site || 'fuente culinaria')}">
+                  📖 Ver receta en ${escapeHtml(recipe.source_site || 'Fuente original')} ↗
                 </a>
               ` : ''}
-              <a href="https://www.google.com/search?q=${encodeURIComponent('site:directoalpaladar.com receta ' + (recipe.name || ''))}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="font-size: 0.78rem; padding: 0.35rem 0.65rem;" title="Buscar receta de ${escapeHtml(recipe.name)} en Directo al Paladar">
-                📖 Directo al Paladar ↗
+              <a href="${escapeHtml(recipe.cookpad_url || ('https://cookpad.com/es/buscar/' + encodeURIComponent(recipe.name || '')))}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="font-size: 0.78rem; padding: 0.35rem 0.65rem;" title="Explorar variantes caseras de ${escapeHtml(recipe.name)} en Cookpad">
+                🔎 Variantes en Cookpad ↗
               </a>
             </div>
           </div>
@@ -1190,12 +1390,26 @@ function openRecipeDetailModal(recipeId) {
 
     <div class="recipe-columns">
       <section>
-        <h3 class="aisle-title" style="margin-bottom: 0.6rem;">
-          Ingredientes exactos para <span class="tabular-nums">${state.diners}</span> ${state.diners === 1 ? 'comensal' : 'comensales'}
-        </h3>
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.6rem; flex-wrap: wrap;">
+          <h3 class="aisle-title" style="margin: 0;">
+            Ingredientes exactos para <span class="tabular-nums">${state.diners}</span> ${state.diners === 1 ? 'comensal' : 'comensales'}
+          </h3>
+          ${hasSwaps ? `
+            <button type="button" class="inline-reset-link" data-reset-recipe-swaps="${baseRecipe.id}">
+              Restaurar originales
+            </button>
+          ` : ''}
+        </div>
         <ul class="ing-list">
           ${scaledIngredientsHTML}
         </ul>
+        ${swappableControls.length > 0 ? `
+          <div class="ing-swap-panel">
+            <div class="ing-swap-panel-title">🔄 Sustituciones rápidas (alergias, gustos o ahorro)</div>
+            <p class="slot-meta-line" style="margin-bottom: 0.5rem;">Cambia un ingrediente equivalente manteniendo el equilibrio calórico y se actualizará automáticamente tu lista de la compra.</p>
+            ${swappableControls.join('')}
+          </div>
+        ` : ''}
       </section>
 
       <section>
@@ -1213,13 +1427,92 @@ function openRecipeDetailModal(recipeId) {
 }
 
 /**
- * MODO COCINA (Pantalla Completa + Temporizadores con aviso sonoro Web Audio API).
+ * Solicita Screen Wake Lock API para impedir que la pantalla se apague en Modo Cocina.
+ */
+async function requestCookingWakeLock() {
+  if (!state.wakeLockEnabled || !('wakeLock' in navigator)) return;
+  try {
+    if (state.wakeLockSentinel) return;
+    state.wakeLockSentinel = await navigator.wakeLock.request('screen');
+    state.wakeLockSentinel.addEventListener('release', () => {
+      state.wakeLockSentinel = null;
+      if (document.getElementById('cooking-mode-modal')?.classList.contains('is-open')) {
+        renderCookingModeStep();
+      }
+    });
+    if (document.getElementById('cooking-mode-modal')?.classList.contains('is-open')) {
+      renderCookingModeStep();
+    }
+  } catch (_) {
+    state.wakeLockSentinel = null;
+  }
+}
+
+/**
+ * Libera el bloqueo de pantalla activa (Wake Lock API) al salir del Modo Cocina.
+ */
+async function releaseCookingWakeLock() {
+  if (state.wakeLockSentinel) {
+    try {
+      await state.wakeLockSentinel.release();
+    } catch (_) {}
+    state.wakeLockSentinel = null;
+  }
+}
+
+/**
+ * Lee en voz alta (español) el paso actual mediante Web Speech Synthesis API.
+ *
+ * @param {string} text - Texto del paso culinario
+ */
+function speakCookingStep(text) {
+  if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+    showToast('Tu navegador no soporta lectura por voz nativa.');
+    return;
+  }
+  stopCookingSpeech();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = 'es-ES';
+  utterance.rate = 0.96;
+  utterance.onend = () => {
+    state.speechActive = false;
+    if (document.getElementById('cooking-mode-modal')?.classList.contains('is-open')) {
+      renderCookingModeStep();
+    }
+  };
+  utterance.onerror = () => {
+    state.speechActive = false;
+    if (document.getElementById('cooking-mode-modal')?.classList.contains('is-open')) {
+      renderCookingModeStep();
+    }
+  };
+  state.speechActive = true;
+  window.speechSynthesis.speak(utterance);
+  renderCookingModeStep();
+}
+
+/**
+ * Detiene cualquier locución de voz activa de forma segura.
+ */
+function stopCookingSpeech() {
+  if ('speechSynthesis' in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch (_) {}
+  }
+  state.speechActive = false;
+}
+
+/**
+ * MODO COCINA (Pantalla Completa + Temporizadores + Wake Lock + Lectura por Voz).
  */
 function startCookingMode(recipeId) {
-  const recipe = RECIPES_DB.find(r => r.id === Number(recipeId));
-  if (!recipe || !recipe.steps.length) return;
+  const baseRecipe = RECIPES_DB.find(r => r.id === Number(recipeId));
+  if (!baseRecipe || !baseRecipe.steps.length) return;
+  const recipe = resolveAdaptedRecipe(baseRecipe, state.ingredientOverrides[baseRecipe.id] || {}, INGREDIENTS_DB);
 
   stopActiveTimer();
+  stopCookingSpeech();
   state.cookingRecipe = recipe;
   state.cookingStepIndex = 0;
   state.timerRemainingSec = recipe.steps[0].timer_seconds || 60;
@@ -1229,6 +1522,7 @@ function startCookingMode(recipeId) {
   if (modal) {
     modal.classList.add('is-open');
     renderCookingModeStep();
+    requestCookingWakeLock();
   }
 }
 
@@ -1246,6 +1540,15 @@ function renderCookingModeStep() {
   if (!bodyEl) return;
 
   const formattedTime = formatSecondsMMSS(state.timerRemainingSec);
+  const wakeSupported = 'wakeLock' in navigator;
+  const speechSupported = 'speechSynthesis' in window;
+  const wakeLabel = !wakeSupported
+    ? '🔆 Pantalla activa (no disponible aquí)'
+    : state.wakeLockSentinel
+      ? '🔆 Pantalla siempre encendida (ON)'
+      : state.wakeLockEnabled
+        ? '🔆 Pantalla encendida (Solicitando...)'
+        : '🌙 Pantalla encendida (OFF)';
 
   bodyEl.innerHTML = `
     <div class="cooking-mode-stage">
@@ -1262,6 +1565,14 @@ function renderCookingModeStep() {
         </button>
         <button type="button" class="btn-secondary" id="cooking-timer-reset-btn">
           Reiniciar paso (${Math.round(step.timer_seconds / 60)} min)
+        </button>
+        ${speechSupported ? `
+          <button type="button" class="btn-secondary ${state.speechActive ? 'is-speaking' : ''}" id="cooking-speech-btn">
+            ${state.speechActive ? '⏹️ Detener lectura' : '🔊 Leer paso en voz alta'}
+          </button>
+        ` : ''}
+        <button type="button" class="btn-ghost" id="cooking-wakelock-btn" ${wakeSupported ? '' : 'disabled'}>
+          ${wakeLabel}
         </button>
       </div>
 
@@ -1371,6 +1682,15 @@ function renderCatalogView() {
     btn.classList.toggle('is-active', btn.getAttribute('data-catalog-sort') === state.catalogSortBy);
   });
 
+  const seasonToggleBtn = document.getElementById('catalog-season-only-btn');
+  if (seasonToggleBtn) {
+    seasonToggleBtn.classList.toggle('is-active', state.catalogSeasonOnly);
+    seasonToggleBtn.setAttribute('aria-pressed', String(state.catalogSeasonOnly));
+    seasonToggleBtn.textContent = state.catalogSeasonOnly
+      ? `🌱 Solo temporada: ${capitalize(state.season)} (activo)`
+      : `🌱 Solo temporada (${capitalize(state.season)})`;
+  }
+
   const filtered = RECIPES_DB.filter(r => {
     const matchCat =
       cat === 'all'
@@ -1378,18 +1698,23 @@ function renderCatalogView() {
         : cat === 'favorites'
           ? favSet.has(r.id)
           : r.category === cat;
+    const matchSeason =
+      !state.catalogSeasonOnly ||
+      (r.seasons || '').split(',').map(s => s.trim()).includes(state.season);
     const matchQuery =
       q === '' ||
       r.name.toLowerCase().includes(q) ||
       r.cooking_method.toLowerCase().includes(q) ||
       r.chef_tip.toLowerCase().includes(q);
-    return matchCat && matchQuery;
+    return matchCat && matchSeason && matchQuery;
   });
 
   const sorted = sortRecipesList(filtered, state.catalogSortBy, state.season, favSet);
 
   if (countEl) {
-    countEl.textContent = `${sorted.length} de 200 recetas verificadas`;
+    countEl.textContent = state.catalogSeasonOnly
+      ? `${sorted.length} recetas de ${capitalize(state.season)}`
+      : `${sorted.length} de 200 recetas verificadas`;
   }
 
   if (sorted.length === 0) {
@@ -1405,6 +1730,7 @@ function renderCatalogView() {
 
   gridEl.innerHTML = sorted.map(r => {
     const isFav = favSet.has(r.id);
+    const inSeason = (r.seasons || '').split(',').map(s => s.trim()).includes(state.season);
     return `
       <article class="recipe-card">
         <div class="recipe-card-media" style="position: relative;">
@@ -1417,14 +1743,14 @@ function renderCatalogView() {
           >
             ${isFav ? '★' : '☆'}
           </button>
-          <img src="${resolveImagePath(r.image_url)}" alt="${escapeHtml(r.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='assets/img/verduras.jpg';" />
+          <img src="${resolveImagePath(r.image_url)}" alt="${escapeHtml(r.name)}" loading="lazy" referrerpolicy="no-referrer" />
         </div>
         <div class="recipe-card-body">
           <p class="recipe-card-kicker tabular-nums">
             ★ ${r.rating || 4.8} · ${r.difficulty || 'Fácil'} · ${r.prep_minutes} min · ${r.kcal} kcal
           </p>
           <h3 class="recipe-card-title">${escapeHtml(r.name)}</h3>
-          <p class="slot-meta-line">${CATEGORY_LABELS[r.category]} · ${r.protein_g}g prot</p>
+          <p class="slot-meta-line">${CATEGORY_LABELS[r.category]} · ${r.protein_g}g prot · ${inSeason ? `🌱 En temporada` : `Otra estación`}</p>
           <p class="recipe-card-tip">${escapeHtml(r.chef_tip)}</p>
         </div>
         <div class="recipe-card-footer">
@@ -1575,7 +1901,7 @@ function renderFridgeView() {
           >
             ${isFav ? '★' : '☆'}
           </button>
-          <img src="${resolveImagePath(r.image_url)}" alt="${escapeHtml(r.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='assets/img/verduras.jpg';" />
+          <img src="${resolveImagePath(r.image_url)}" alt="${escapeHtml(r.name)}" loading="lazy" referrerpolicy="no-referrer" />
           <div style="position: absolute; bottom: 8px; left: 8px; z-index: 3;">
             ${item.canCookNow
               ? `<span class="fridge-badge is-full">🟢 100% ¡Cocínala ya!</span>`
@@ -1590,7 +1916,7 @@ function renderFridgeView() {
           </p>
           <h3 class="recipe-card-title">${escapeHtml(r.name)}</h3>
           <p class="slot-meta-line" style="font-size: 0.76rem; color: var(--text-muted); margin-bottom: 0.45rem;">
-            🏛️ Fuente: ${escapeHtml(r.source_name || 'Fundación Dieta Mediterránea')}
+            📖 Fuente: ${escapeHtml(r.source_name || 'Bon Viveur / Directo al Paladar')}
           </p>
 
           <div style="margin-top: 0.5rem; margin-bottom: 0.5rem;">
@@ -1629,6 +1955,7 @@ function renderFridgeView() {
  */
 function openFridgeSlotModal(recipeId) {
   const modal = document.getElementById('fridge-slot-modal');
+  const titleEl = document.getElementById('fridge-slot-modal-title');
   const bodyEl = document.getElementById('fridge-slot-modal-body');
   const subTitleEl = document.getElementById('fridge-slot-modal-subtitle');
   if (!modal || !bodyEl) return;
@@ -1638,6 +1965,9 @@ function openFridgeSlotModal(recipeId) {
 
   state.slottingFridgeRecipeId = recipe.id;
 
+  if (titleEl) {
+    titleEl.textContent = 'Añadir Receta a tu Menú Semanal';
+  }
   if (subTitleEl) {
     subTitleEl.textContent = `Selecciona en qué día y momento deseas colocar "${recipe.name}".`;
   }
@@ -1721,18 +2051,31 @@ async function handleConfirmFridgeSlot(day, mealType, recipeId) {
   const recipe = RECIPES_DB.find(r => r.id === Number(recipeId));
   if (!recipe) return;
 
+  const numericId = Number(recipe.id);
+  if (
+    state.preferences.arroz_cubana_day === day &&
+    mealType === 'comida' &&
+    numericId !== 1
+  ) {
+    state.preferences.arroz_cubana_day = 'ninguno';
+    savePreferencesToStorage();
+  }
+
   if (!state.planMap[day]) {
     state.planMap[day] = {};
   }
-  state.planMap[day][mealType] = Number(recipe.id);
+  clearLeftoverLinksForSlot(day, mealType);
+  state.planMap[day][mealType] = numericId;
   savePlanToStorage();
 
   await apiFetch('api/swap_recipe.php', {
     method: 'POST',
     body: JSON.stringify({
+      action: 'apply_swap',
       day,
-      meal_type: mealType,
-      new_recipe_id: recipe.id
+      meal: mealType,
+      recipe_id: numericId,
+      season: state.season
     })
   });
 
@@ -1756,7 +2099,14 @@ function renderShoppingListView() {
       : 'Ocultar básicos de despensa (Sal, AOVE, Ajo)';
   }
 
-  const aggregated = aggregateShoppingList(state.planMap, state.diners, RECIPES_DB, INGREDIENTS_DB, state.preferences);
+  const aggregated = aggregateShoppingList(
+    state.planMap,
+    state.diners,
+    RECIPES_DB,
+    INGREDIENTS_DB,
+    state.preferences,
+    state.ingredientOverrides
+  );
   let visibleTotal = 0;
   let checkedCount = 0;
 
@@ -1798,7 +2148,9 @@ function renderShoppingListView() {
                   />
                   <div>
                     <div class="shopping-item-name">${escapeHtml(item.name)}</div>
-                    <div class="shopping-item-sub">Usado en ${item.used_in_meals} ${item.used_in_meals === 1 ? 'comida' : 'comidas'}</div>
+                    <div class="shopping-item-sub">
+                      Usado en ${item.used_in_meals} ${item.used_in_meals === 1 ? 'comida' : 'comidas'}${item.supermarket_equivalent ? ` · <span class="shopping-item-equiv">${escapeHtml(item.supermarket_equivalent)}</span>` : ''}
+                    </div>
                   </div>
                 </div>
                 <span class="shopping-item-qty tabular-nums">${item.total_amount} ${escapeHtml(item.unit)}</span>
@@ -1886,7 +2238,14 @@ function handleAddCustomShoppingItem(event) {
 }
 
 async function copyShoppingListForWhatsApp() {
-  const aggregated = aggregateShoppingList(state.planMap, state.diners, RECIPES_DB, INGREDIENTS_DB, state.preferences);
+  const aggregated = aggregateShoppingList(
+    state.planMap,
+    state.diners,
+    RECIPES_DB,
+    INGREDIENTS_DB,
+    state.preferences,
+    state.ingredientOverrides
+  );
   const lines = [
     `*LISTA DE LA COMPRA — MEDDIET PRO*`,
     `Estación: ${capitalize(state.season)} · Comensales: ${state.diners}`,
@@ -1910,7 +2269,8 @@ async function copyShoppingListForWhatsApp() {
     lines.push(`\n*${aisle.toUpperCase()}*`);
     for (const item of items) {
       const checkMark = state.checkedIngredients[item.ingredient_id] ? '[x]' : '[ ]';
-      lines.push(`${checkMark} ${item.name}: *${item.total_amount} ${item.unit}*`);
+      const equivTxt = item.supermarket_equivalent ? ` (${item.supermarket_equivalent})` : '';
+      lines.push(`${checkMark} ${item.name}: *${item.total_amount} ${item.unit}*${equivTxt}`);
     }
   }
 
@@ -1932,7 +2292,13 @@ function renderBatchCookingView() {
   const containerEl = document.getElementById('batch-cooking-timeline');
   if (!containerEl) return;
 
-  const steps = generateBatchCookingPlan(state.planMap, state.diners);
+  const steps = generateBatchCookingPlan(
+    state.planMap,
+    state.diners,
+    RECIPES_DB,
+    state.preferences,
+    state.batchLeftoverLinks
+  );
 
   containerEl.innerHTML = steps.map(s => `
     <article class="batch-step-card">
@@ -2026,7 +2392,10 @@ function buildFridgeLandscapeHTML() {
 }
 
 function buildRecipesBookletHTML() {
-  const evaluation = evaluateWeeklyPlan(state.planMap, state.preferences);
+  const evaluation = evaluateWeeklyPlan(state.planMap, state.preferences, state.preferences, {
+    ingredientOverrides: state.ingredientOverrides,
+    batchLeftoverLinks: state.batchLeftoverLinks
+  });
   const { days } = evaluation;
   const ingById = new Map(INGREDIENTS_DB.map(i => [i.id, i]));
 
@@ -2231,6 +2600,9 @@ function buildBackupPayload() {
     locked_slots: state.lockedSlots,
     custom_shopping_items: state.customShoppingItems,
     clinical_profile: state.clinicalProfile,
+    completed_slots: state.completedSlots,
+    ingredient_overrides: state.ingredientOverrides,
+    batch_leftover_links: state.batchLeftoverLinks,
     weekly_plan: state.planMap,
     saved_menus: state.savedMenus,
     checked_ingredients: state.checkedIngredients
@@ -2406,6 +2778,18 @@ function restoreFromBackupObject(data) {
   if (data.clinical_profile && typeof data.clinical_profile === 'object') {
     state.clinicalProfile = { ...state.clinicalProfile, ...data.clinical_profile };
     saveClinicalProfile();
+  }
+  if (data.completed_slots && typeof data.completed_slots === 'object') {
+    state.completedSlots = data.completed_slots;
+    saveCompletedSlots();
+  }
+  if (data.ingredient_overrides && typeof data.ingredient_overrides === 'object') {
+    state.ingredientOverrides = data.ingredient_overrides;
+    saveIngredientOverrides();
+  }
+  if (data.batch_leftover_links && typeof data.batch_leftover_links === 'object') {
+    state.batchLeftoverLinks = data.batch_leftover_links;
+    saveBatchLeftoverLinks();
   }
 
   renderAll();
@@ -2656,7 +3040,8 @@ async function handleSaveCurrentMenu(event) {
       action: 'save',
       menu_name: menuName,
       season: state.season,
-      diners: state.diners
+      diners: state.diners,
+      plan: state.planMap
     })
   });
 
@@ -2713,6 +3098,8 @@ async function handleDeleteSavedMenu(menuId) {
 
 function closeAllModals() {
   stopActiveTimer();
+  stopCookingSpeech();
+  releaseCookingWakeLock();
   document.querySelectorAll('.modal-backdrop.is-open').forEach(m => {
     m.classList.remove('is-open');
   });
@@ -2770,6 +3157,86 @@ function setupEventListeners() {
       return;
     }
 
+    // 1c. Registro diario de plato cumplido / adherencia semanal (✓ Hecho)
+    const completedBtn = target.closest('[data-toggle-completed]');
+    if (completedBtn) {
+      e.stopPropagation();
+      const [day, meal] = (completedBtn.getAttribute('data-toggle-completed') || '').split(':');
+      if (day && meal) toggleCompletedSlot(day, meal);
+      return;
+    }
+    if (target.closest('#reset-completed-slots-btn')) {
+      state.completedSlots = {};
+      saveCompletedSlots();
+      renderPlannerView();
+      showToast('Registro de adherencia semanal reiniciado.');
+      return;
+    }
+
+    // 1d. Generador de sobras inteligentes (Cocinar doble ración ×2)
+    const openDoubleBtn = target.closest('[data-open-double-batch]');
+    if (openDoubleBtn) {
+      e.stopPropagation();
+      const [day, meal] = (openDoubleBtn.getAttribute('data-open-double-batch') || '').split(':');
+      if (day && meal) openDoubleBatchModal(day, meal);
+      return;
+    }
+    const confirmDoubleBtn = target.closest('[data-confirm-double-batch]');
+    if (confirmDoubleBtn) {
+      const [srcDay, srcMeal, dstDay, dstMeal] = (confirmDoubleBtn.getAttribute('data-confirm-double-batch') || '').split(':');
+      if (srcDay && srcMeal && dstDay && dstMeal) {
+        await handleConfirmDoubleBatch(srcDay, srcMeal, dstDay, dstMeal);
+      }
+      return;
+    }
+    const clearLeftoverBtn = target.closest('[data-clear-leftover]');
+    if (clearLeftoverBtn) {
+      const [day, meal] = (clearLeftoverBtn.getAttribute('data-clear-leftover') || '').split(':');
+      if (day && meal) await handleClearLeftoverSlot(day, meal);
+      return;
+    }
+
+    // 1e. Sustituciones rápidas de ingrediente dentro de la ficha de receta
+    const swapIngBtn = target.closest('[data-swap-recipe-ing]');
+    if (swapIngBtn) {
+      const [ridStr, origStr, replStr] = (swapIngBtn.getAttribute('data-swap-recipe-ing') || '').split(':');
+      const rid = Number(ridStr);
+      const origId = Number(origStr);
+      const replId = Number(replStr);
+      if (rid > 0 && origId > 0 && replId > 0) {
+        if (!state.ingredientOverrides[rid]) state.ingredientOverrides[rid] = {};
+        if (replId === origId) {
+          delete state.ingredientOverrides[rid][origId];
+          if (Object.keys(state.ingredientOverrides[rid]).length === 0) {
+            delete state.ingredientOverrides[rid];
+          }
+        } else {
+          state.ingredientOverrides[rid][origId] = replId;
+        }
+        saveIngredientOverrides();
+        openRecipeDetailModal(rid);
+        renderPlannerView();
+        renderShoppingListView();
+        renderHiddenPrintContainers();
+        showToast('Ingrediente sustituido y lista de la compra recalculada.');
+      }
+      return;
+    }
+    const resetSwapsBtn = target.closest('[data-reset-recipe-swaps]');
+    if (resetSwapsBtn) {
+      const rid = Number(resetSwapsBtn.getAttribute('data-reset-recipe-swaps'));
+      if (rid > 0 && state.ingredientOverrides[rid]) {
+        delete state.ingredientOverrides[rid];
+        saveIngredientOverrides();
+        openRecipeDetailModal(rid);
+        renderPlannerView();
+        renderShoppingListView();
+        renderHiddenPrintContainers();
+        showToast('Receta restaurada a sus ingredientes originales.');
+      }
+      return;
+    }
+
     // 2. Navegación principal (Top Bar y Barra Inferior Móvil)
     const navBtn = target.closest('[data-nav-view]');
     if (navBtn) {
@@ -2791,6 +3258,10 @@ function setupEventListeners() {
       if (newSeason && newSeason !== state.season) {
         state.season = newSeason;
         localStorage.setItem(STORAGE_KEYS.SEASON, state.season);
+        state.completedSlots = {};
+        state.batchLeftoverLinks = {};
+        saveCompletedSlots();
+        saveBatchLeftoverLinks();
         state.planMap = generateSeasonalWeeklyPlan(
           state.season,
           state.preferences,
@@ -2803,11 +3274,10 @@ function setupEventListeners() {
         await apiFetch('api/swap_recipe.php', {
           method: 'POST',
           body: JSON.stringify({
-            action: 'regenerate_week',
+            action: 'sync_plan',
             season: state.season,
             arroz_cubana_day: state.preferences.arroz_cubana_day,
-            legume_days: state.preferences.legume_days,
-            fish_nights: state.preferences.fish_nights
+            plan: state.planMap
           })
         });
 
@@ -2819,6 +3289,10 @@ function setupEventListeners() {
 
     // 5. Regenerar semana completa (respetando platos bloqueados con candado 🔒)
     if (target.closest('#regenerate-week-btn')) {
+      state.completedSlots = {};
+      state.batchLeftoverLinks = {};
+      saveCompletedSlots();
+      saveBatchLeftoverLinks();
       state.planMap = generateSeasonalWeeklyPlan(
         state.season,
         state.preferences,
@@ -2830,11 +3304,10 @@ function setupEventListeners() {
       await apiFetch('api/swap_recipe.php', {
         method: 'POST',
         body: JSON.stringify({
-          action: 'regenerate_week',
+          action: 'sync_plan',
           season: state.season,
           arroz_cubana_day: state.preferences.arroz_cubana_day,
-          legume_days: state.preferences.legume_days,
-          fish_nights: state.preferences.fish_nights
+          plan: state.planMap
         })
       });
       renderAll();
@@ -3046,6 +3519,7 @@ function setupEventListeners() {
     if (target.closest('#cooking-prev-step-btn')) {
       if (state.cookingStepIndex > 0) {
         stopActiveTimer();
+        stopCookingSpeech();
         state.cookingStepIndex -= 1;
         state.timerRemainingSec = state.cookingRecipe.steps[state.cookingStepIndex].timer_seconds || 60;
         renderCookingModeStep();
@@ -3054,6 +3528,7 @@ function setupEventListeners() {
     }
     if (target.closest('#cooking-next-step-btn')) {
       stopActiveTimer();
+      stopCookingSpeech();
       if (state.cookingRecipe && state.cookingStepIndex < state.cookingRecipe.steps.length - 1) {
         state.cookingStepIndex += 1;
         state.timerRemainingSec = state.cookingRecipe.steps[state.cookingStepIndex].timer_seconds || 60;
@@ -3062,6 +3537,26 @@ function setupEventListeners() {
         closeAllModals();
         showToast('¡Enhorabuena! Plato terminado.');
       }
+      return;
+    }
+    if (target.closest('#cooking-speech-btn')) {
+      if (state.speechActive) {
+        stopCookingSpeech();
+        renderCookingModeStep();
+      } else if (state.cookingRecipe) {
+        const currentStep = state.cookingRecipe.steps[state.cookingStepIndex];
+        if (currentStep) speakCookingStep(currentStep.instruction);
+      }
+      return;
+    }
+    if (target.closest('#cooking-wakelock-btn')) {
+      state.wakeLockEnabled = !state.wakeLockEnabled;
+      if (state.wakeLockEnabled) {
+        await requestCookingWakeLock();
+      } else {
+        await releaseCookingWakeLock();
+      }
+      renderCookingModeStep();
       return;
     }
 
@@ -3083,8 +3578,15 @@ function setupEventListeners() {
       return;
     }
 
+    if (target.closest('#catalog-season-only-btn')) {
+      state.catalogSeasonOnly = !state.catalogSeasonOnly;
+      renderCatalogView();
+      return;
+    }
+
     if (target.closest('#reset-catalog-filters-btn')) {
       state.catalogCategoryFilter = 'all';
+      state.catalogSeasonOnly = false;
       state.catalogSearchQuery = '';
       state.catalogSortBy = 'recommended';
       const searchInput = document.getElementById('catalog-search-input');
@@ -3306,12 +3808,22 @@ function setupEventListeners() {
     });
   }
 
-  // Buscador en vivo del Recetario (200 recetas)
+  // Respaldo delegado sin atributos inline para imágenes rotas (compatible con CSP estricto)
+  document.addEventListener('error', e => {
+    const imgEl = e.target;
+    if (imgEl && imgEl.tagName === 'IMG' && !imgEl.dataset.fallbackApplied) {
+      imgEl.dataset.fallbackApplied = '1';
+      imgEl.src = resolveImagePath('assets/img/verduras.jpg');
+    }
+  }, true);
+
+  // Buscador en vivo del Recetario con debounce para evitar repintado por tecla
   const searchInput = document.getElementById('catalog-search-input');
   if (searchInput) {
+    const debouncedCatalogRender = createDebounce(() => renderCatalogView(), 150);
     searchInput.addEventListener('input', e => {
       state.catalogSearchQuery = e.target.value || '';
-      renderCatalogView();
+      debouncedCatalogRender();
     });
   }
 
@@ -3340,6 +3852,14 @@ function setupEventListeners() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       closeAllModals();
+    }
+  });
+
+  // Re-adquirir Screen Wake Lock automáticamente al volver a la pestaña con Modo Cocina abierto
+  document.addEventListener('visibilitychange', () => {
+    const isCookingOpen = document.getElementById('cooking-mode-modal')?.classList.contains('is-open');
+    if (document.visibilityState === 'visible' && isCookingOpen && state.wakeLockEnabled) {
+      requestCookingWakeLock();
     }
   });
 }

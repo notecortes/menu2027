@@ -6,14 +6,53 @@
 
 declare(strict_types=1);
 
+if (!headers_sent()) {
+    header('X-Frame-Options: DENY');
+    header('X-Content-Type-Options: nosniff');
+    header('X-Robots-Tag: noindex, nofollow');
+    header('Referrer-Policy: no-referrer');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+}
+
+session_start();
+if (empty($_SESSION['meddiet_install_csrf'])) {
+    $_SESSION['meddiet_install_csrf'] = bin2hex(random_bytes(32));
+}
+$csrfToken = (string)$_SESSION['meddiet_install_csrf'];
+
 require_once __DIR__ . '/config/db.php';
 
 $status = null;
 $errorMsg = null;
 $stats = [];
+$alreadyInstalled = false;
+
+try {
+    $pdoCheck = getDbConnection();
+    $stats['recipes'] = (int)$pdoCheck->query("SELECT COUNT(*) FROM recipes")->fetchColumn();
+    $stats['ingredients'] = (int)$pdoCheck->query("SELECT COUNT(*) FROM ingredients")->fetchColumn();
+    $stats['steps'] = (int)$pdoCheck->query("SELECT COUNT(*) FROM recipe_steps")->fetchColumn();
+    $stats['weekly_slots'] = (int)$pdoCheck->query("SELECT COUNT(*) FROM weekly_plans")->fetchColumn();
+    $alreadyInstalled = $stats['recipes'] > 0;
+    $status = 'ready';
+} catch (Throwable $e) {
+    $status = 'pending';
+    $errorMsg = IS_PRODUCTION_HOSTING
+        ? 'Base de datos pendiente de inicializar o revisa config/db.local.php.'
+        : $e->getMessage();
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['run_install'])) {
     try {
+        $postedToken = (string)($_POST['csrf_token'] ?? '');
+        if ($postedToken === '' || !hash_equals($csrfToken, $postedToken)) {
+            throw new RuntimeException('Token de seguridad CSRF inválido. Recarga la página e inténtalo de nuevo.');
+        }
+
+        if ($alreadyInstalled && empty($_POST['confirm_reset'])) {
+            throw new RuntimeException('La base de datos ya contiene datos. Marca la casilla de confirmación explícita para reinicializarla.');
+        }
+
         $options = [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
@@ -46,21 +85,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['run_install'])) {
         $stats['steps'] = (int)$pdoRoot->query("SELECT COUNT(*) FROM recipe_steps")->fetchColumn();
         $stats['weekly_slots'] = (int)$pdoRoot->query("SELECT COUNT(*) FROM weekly_plans")->fetchColumn();
 
+        $_SESSION['meddiet_install_csrf'] = bin2hex(random_bytes(32));
+        $csrfToken = (string)$_SESSION['meddiet_install_csrf'];
         $status = 'installed';
+        $errorMsg = null;
     } catch (Throwable $e) {
         $status = 'error';
-        $errorMsg = $e->getMessage();
-    }
-} else {
-    try {
-        $pdo = getDbConnection();
-        $stats['recipes'] = (int)$pdo->query("SELECT COUNT(*) FROM recipes")->fetchColumn();
-        $stats['ingredients'] = (int)$pdo->query("SELECT COUNT(*) FROM ingredients")->fetchColumn();
-        $stats['steps'] = (int)$pdo->query("SELECT COUNT(*) FROM recipe_steps")->fetchColumn();
-        $stats['weekly_slots'] = (int)$pdo->query("SELECT COUNT(*) FROM weekly_plans")->fetchColumn();
-        $status = 'ready';
-    } catch (Throwable $e) {
-        $status = 'pending';
         $errorMsg = $e->getMessage();
     }
 }
@@ -78,7 +108,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['run_install'])) {
     <p class="eyebrow">Asistente de Despliegue LAMP · MySQL / MariaDB</p>
     <h1>Instalador Web de MedDiet Pro</h1>
     <p class="subtitle">
-      Configuración detectada en <code>config/db.php</code>: Host <strong><?= htmlspecialchars(DB_HOST) ?></strong> · Base de datos <strong><?= htmlspecialchars(DB_NAME) ?></strong> · Usuario <strong><?= htmlspecialchars(DB_USER) ?></strong>
+      <?php if (IS_PRODUCTION_HOSTING): ?>
+        Configuración de producción detectada en <code>config/db.local.php</code> · Base de datos: <strong><?= htmlspecialchars(DB_NAME) ?></strong>
+      <?php else: ?>
+        Configuración local Docker: Host <strong><?= htmlspecialchars(DB_HOST) ?></strong> · Base de datos <strong><?= htmlspecialchars(DB_NAME) ?></strong>
+      <?php endif; ?>
     </p>
 
     <?php if ($status === 'installed'): ?>
@@ -100,11 +134,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['run_install'])) {
       </div>
     <?php endif; ?>
 
-    <form method="post" class="installer-actions">
-      <button type="submit" name="run_install" value="1" class="btn-primary">
-        Instalar / Reinicializar Base de Datos (1 Clic)
-      </button>
-      <a href="index.php" class="btn-secondary">Abrir MedDiet Pro</a>
+    <form method="post" class="installer-actions" style="flex-direction: column; align-items: stretch;">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>" />
+      <?php if ($alreadyInstalled && $status !== 'installed'): ?>
+        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.88rem; margin-bottom: 0.75rem; cursor: pointer;">
+          <input type="checkbox" name="confirm_reset" value="1" required />
+          <span>Entiendo que esta acción reiniciará las tablas de recetas y el menú semanal actual en MySQL.</span>
+        </label>
+      <?php endif; ?>
+      <div style="display: flex; flex-wrap: wrap; gap: 0.75rem;">
+        <button type="submit" name="run_install" value="1" class="btn-primary">
+          <?= $alreadyInstalled ? 'Reinicializar Base de Datos (Seguro)' : 'Instalar Base de Datos (1 Clic)' ?>
+        </button>
+        <a href="index.php" class="btn-secondary">Abrir MedDiet Pro</a>
+      </div>
     </form>
   </main>
 </body>

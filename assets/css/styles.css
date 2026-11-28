@@ -445,7 +445,13 @@ a:focus-visible {
 
 @media (min-width: 900px) {
   .nutrition-summary-strip {
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .nutrition-summary-strip {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 
@@ -1224,7 +1230,7 @@ a:focus-visible {
   background-color: var(--bg-surface);
   border-top: 1px solid var(--border-hairline);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   z-index: 45;
 }
 
@@ -1239,7 +1245,7 @@ a:focus-visible {
   background: none;
   color: var(--text-secondary);
   font-family: var(--font-sans);
-  font-size: 0.73rem;
+  font-size: 0.68rem;
   font-weight: 600;
   display: flex;
   flex-direction: column;
@@ -1726,6 +1732,10 @@ a:focus-visible {
   box-shadow: 0 1px 4px rgba(58, 95, 50, 0.25);
 }
 
+[data-theme="dark"] .fridge-chip.is-active {
+  color: #0D140E;
+}
+
 .fridge-selected-bar {
   display: flex;
   flex-wrap: wrap;
@@ -1832,5 +1842,133 @@ a:focus-visible {
 
 .recipe-source-badge a:hover {
   text-decoration: underline;
+}
+
+/* ==========================================================================
+   9. MEJORAS DE ADHERENCIA, SUSTITUCIONES, SOBRAS ×2 Y EQUIVALENCIAS
+   ========================================================================== */
+.inline-reset-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--accent-terracotta);
+  font-family: var(--font-sans);
+  font-size: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.slot-actions.slot-actions-extended {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.slot-actions.slot-actions-extended .slot-btn {
+  flex: 1 1 42%;
+}
+
+.meal-slot.is-completed {
+  background-color: var(--accent-primary-soft);
+}
+
+.meal-slot.is-completed .slot-recipe-title {
+  color: var(--accent-primary);
+}
+
+.meal-slot.is-leftover-slot {
+  background-color: var(--bg-subtle);
+}
+
+.slot-btn.is-done {
+  background-color: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .slot-btn.is-done {
+  color: #0D140E;
+}
+
+.slot-btn.is-batch-active {
+  background-color: var(--accent-olive-soft, #EDF2E6);
+  border-color: var(--accent-olive);
+  color: var(--accent-olive);
+}
+
+.slot-rule-tag.is-leftover {
+  background-color: #EBF1E8;
+  color: #2D4B26;
+}
+
+.slot-rule-tag.is-batch-double {
+  background-color: #FFF3E0;
+  color: #9A4A00;
+}
+
+.ing-swap-panel {
+  margin-top: 1rem;
+  padding: 0.85rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-subtle);
+}
+
+.ing-swap-panel-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 0.25rem;
+}
+
+.ing-swap-row {
+  padding-top: 0.45rem;
+  margin-top: 0.45rem;
+  border-top: 1px dashed var(--border-hairline);
+}
+
+.ing-swap-label {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.35rem;
+}
+
+.ing-swap-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.ing-swap-chip {
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.ing-swap-chip.is-active {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .ing-swap-chip.is-active {
+  color: #0D140E;
+}
+
+.shopping-item-equiv {
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+#cooking-speech-btn.is-speaking {
+  border-color: var(--accent-terracotta);
+  color: var(--accent-terracotta);
 }
 

@@ -8,9 +8,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/db.php';
 
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    sendJsonResponse(['ok' => true]);
-}
+requireHttpMethods(['GET']);
 
 try {
     $pdo = getDbConnection();
@@ -93,14 +91,13 @@ try {
     foreach ($rows as $row) {
         $rid = (int)$row['recipe_id'];
         if (!isset($grouped[$rid])) {
-            $sourceUrl = (string)($row['source_url'] ?? '');
-            $sourceName = (string)($row['source_name'] ?? '');
-            if (empty($sourceUrl) || str_contains($sourceUrl, 'dietamediterranea.com') || str_contains($sourceUrl, 'alimentosdespana.es')) {
-                $cleanTitle = trim(preg_replace('/\s*\([^)]*\)/', '', (string)$row['recipe_name']));
-                $cleanTitle = trim(preg_replace('/(sin grasa|sin fritura|ligero|ligera|medida|al natural|con fondo)/i', '', $cleanTitle));
-                $sourceUrl = 'https://cookpad.com/es/buscar/' . rawurlencode($cleanTitle ?: (string)$row['recipe_name']);
-                $sourceName = $sourceName ?: 'Gastronomía Tradicional Española · Directo al Paladar / Cookpad';
-            }
+            $recipeRow = [
+                'name' => $row['recipe_name'],
+                'category' => $row['category'],
+                'source_name' => (string)($row['source_name'] ?? ''),
+                'source_url' => (string)($row['source_url'] ?? '')
+            ];
+            sanitizeRecipeSourceMetadata($recipeRow);
 
             $grouped[$rid] = [
                 'id' => $rid,
@@ -117,8 +114,8 @@ try {
                 'cooking_method' => $row['cooking_method'],
                 'image_url' => $row['image_url'],
                 'youtube_url' => $row['youtube_url'],
-                'source_name' => $sourceName,
-                'source_url' => $sourceUrl,
+                'source_name' => $recipeRow['source_name'],
+                'source_url' => $recipeRow['source_url'],
                 'chef_tip' => $row['chef_tip'],
                 'batch_prep_tip' => $row['batch_prep_tip'],
                 'ingredients' => []

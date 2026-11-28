@@ -6,7 +6,7 @@ Options -Indexes
 AddDefaultCharset UTF-8
 DirectoryIndex index.php index.html
 
-<FilesMatch "(^\.env|^\.git|docker-compose\.ya?ml|Dockerfile.*|.*\.sql|.*\.sh|htaccess\.conf|db\.local\.php|\.md)$">
+<FilesMatch "(^\.env|^\.git|docker-compose\.ya?ml|Dockerfile.*|\.dockerignore|gitignore\.txt|.*\.sql|.*\.sh|.*\.log|.*\.bak|.*\.example|htaccess\.conf|db\.local\.php|\.md)$">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>
