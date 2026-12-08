@@ -26,6 +26,8 @@ import {
   generateSeasonalWeeklyPlan,
   aggregateShoppingList,
   generateBatchCookingPlan,
+  normalizeSearchText,
+  searchRecipesByName,
   searchRecipesByFridgeIngredients
 } from './engine.js';
 
@@ -44,7 +46,8 @@ const STORAGE_KEYS = {
   FRIDGE_INGREDIENTS: 'meddiet_fridge_ingredients_v1',
   COMPLETED_SLOTS: 'meddiet_completed_slots_v1',
   INGREDIENT_OVERRIDES: 'meddiet_ingredient_overrides_v1',
-  BATCH_LEFTOVERS: 'meddiet_batch_leftovers_v1'
+  BATCH_LEFTOVERS: 'meddiet_batch_leftovers_v1',
+  PENDING_SYNC: 'meddiet_pending_offline_sync_v1'
 };
 
 // Ingredientes básicos de despensa que suelen tenerse en casa
@@ -76,6 +79,7 @@ const state = {
   fridgeIgnorePantry: true,
   fridgeMealSlotFilter: 'all',
   fridgeSeasonFilter: 'all',
+  fridgeRecipeNameQuery: '',
   slottingFridgeRecipeId: null,
   planMap: null,
   savedMenus: loadStoredSavedMenus(),
@@ -401,21 +405,52 @@ function toggleCompletedSlot(day, mealType) {
 }
 
 /**
+ * Actualiza el indicador visual del botón de sincronización multidispositivo en la cabecera.
+ */
+function updateSyncStatusButton() {
+  const syncBtn = document.getElementById('sync-devices-btn');
+  if (!syncBtn) return;
+  const hasPending = localStorage.getItem(STORAGE_KEYS.PENDING_SYNC) === '1';
+  if (state.phpBackendAvailable === true && !hasPending) {
+    syncBtn.classList.add('is-synced');
+    syncBtn.textContent = '🔄 Sincronizado';
+    syncBtn.title = 'Conectado con la base de datos del servidor (móvil, tablet y PC sincronizados)';
+  } else if (hasPending) {
+    syncBtn.classList.remove('is-synced');
+    syncBtn.textContent = '🔄 Pendiente sync';
+    syncBtn.title = 'Hay cambios locales pendientes de enviar al servidor. Pulsa para reintentar.';
+  } else {
+    syncBtn.classList.remove('is-synced');
+    syncBtn.textContent = '🔄 Sincronizar';
+  }
+}
+
+/**
  * Intenta consultar el backend PHP (/api/*.php) cuando corre bajo Apache/PHP (Docker o cPanel).
- * Solo deshabilita el modo servidor ante fallos de red, errores 5xx o respuestas no JSON.
+ * Tolera caídas puntuales de cobertura móvil permitiendo reintentos y registrando cambios offline.
  */
 async function apiFetch(endpoint, options = {}) {
-  if (state.phpBackendAvailable === false) {
+  const { forceRetry = false, ...fetchOptions } = options;
+  const isMutation = String(fetchOptions.method || 'GET').toUpperCase() === 'POST';
+
+  if (state.phpBackendAvailable === false && !forceRetry) {
+    if (isMutation) {
+      localStorage.setItem(STORAGE_KEYS.PENDING_SYNC, '1');
+      updateSyncStatusButton();
+    }
     return null;
   }
+
   try {
     const res = await fetch(endpoint, {
       headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
-      ...options
+      ...fetchOptions
     });
     const contentType = res.headers.get('content-type') || '';
     if (!contentType.includes('application/json') || res.status >= 500) {
       state.phpBackendAvailable = false;
+      if (isMutation) localStorage.setItem(STORAGE_KEYS.PENDING_SYNC, '1');
+      updateSyncStatusButton();
       return null;
     }
     const data = await res.json();
@@ -423,16 +458,24 @@ async function apiFetch(endpoint, options = {}) {
       if (data && typeof data.ok === 'boolean') {
         state.phpBackendAvailable = true;
       }
+      updateSyncStatusButton();
       return null;
     }
     if (data && typeof data.ok === 'boolean') {
       state.phpBackendAvailable = true;
+      if (isMutation && data.ok) {
+        localStorage.removeItem(STORAGE_KEYS.PENDING_SYNC);
+      }
+      updateSyncStatusButton();
       return data;
     }
     state.phpBackendAvailable = false;
+    updateSyncStatusButton();
     return null;
   } catch (_) {
     state.phpBackendAvailable = false;
+    if (isMutation) localStorage.setItem(STORAGE_KEYS.PENDING_SYNC, '1');
+    updateSyncStatusButton();
     return null;
   }
 }
@@ -527,24 +570,108 @@ function switchView(viewName) {
   }
 }
 
-async function syncInitialData() {
-  const hasCustomStoredPlan = Boolean(localStorage.getItem(STORAGE_KEYS.PLAN));
-  const apiData = await apiFetch(`api/get_menu.php?season=${encodeURIComponent(state.season)}&diners=${state.diners}`);
-  if (apiData && apiData.ok && apiData.days && !hasCustomStoredPlan) {
-    for (const day of DAYS_ORDER) {
-      if (apiData.days[day]?.comida && apiData.days[day]?.cena) {
-        state.planMap[day] = {
-          comida: Number(apiData.days[day].comida.recipe_id),
-          cena: Number(apiData.days[day].cena.recipe_id)
-        };
+/**
+ * Combina los menús guardados procedentes del servidor MySQL con cualquier menú local
+ * creado sin conexión para que móvil, tablet y ordenador compartan el mismo listado.
+ *
+ * @param {Array<Object>} serverMenus - Menús devueltos por api/get_menu.php
+ * @param {Array<Object>} localMenus - Menús almacenados en localStorage
+ * @returns {Array<Object>} Lista unificada sin duplicados
+ */
+function mergeSavedMenusAcrossDevices(serverMenus, localMenus) {
+  if (!Array.isArray(serverMenus) || serverMenus.length === 0) {
+    return Array.isArray(localMenus) ? localMenus : [];
+  }
+  const normalizedServer = serverMenus.map(m => ({
+    ...m,
+    id: Number(m.id),
+    plan_json: typeof m.plan_json === 'string' ? JSON.parse(m.plan_json) : m.plan_json
+  })).filter(m => m.plan_json && m.plan_json.lunes);
+
+  const serverIds = new Set(normalizedServer.map(m => Number(m.id)));
+  const serverNames = new Set(normalizedServer.map(m => normalizeSearchText(m.menu_name)));
+
+  const extraLocal = (Array.isArray(localMenus) ? localMenus : []).filter(localItem => {
+    const numId = Number(localItem.id);
+    const normName = normalizeSearchText(localItem.menu_name);
+    // Conservar únicamente menús locales offline (timestamp grande) que aún no existan en servidor
+    return numId > 1000000000 && !serverIds.has(numId) && !serverNames.has(normName);
+  });
+
+  return [...extraLocal, ...normalizedServer];
+}
+
+/**
+ * Sincroniza el plan semanal activo y los menús guardados con el backend PHP/MySQL
+ * para mantener coherencia entre ordenador, tablet y teléfono móvil.
+ *
+ * @param {boolean} [isManual=false] - True cuando el usuario pulsa el botón "Sincronizar"
+ */
+async function syncWithServerDevices(isManual = false) {
+  let hasPendingOffline = localStorage.getItem(STORAGE_KEYS.PENDING_SYNC) === '1';
+
+  // Si hubo cambios hechos sin cobertura, primero los subimos al servidor
+  if (hasPendingOffline) {
+    const pushRes = await apiFetch('api/swap_recipe.php', {
+      forceRetry: true,
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'sync_plan',
+        season: state.season,
+        arroz_cubana_day: state.preferences.arroz_cubana_day,
+        plan: state.planMap
+      })
+    });
+    if (pushRes && pushRes.ok) {
+      localStorage.removeItem(STORAGE_KEYS.PENDING_SYNC);
+      hasPendingOffline = false;
+    }
+  }
+
+  const apiData = await apiFetch(
+    `api/get_menu.php?season=${encodeURIComponent(state.season)}&diners=${state.diners}`,
+    { forceRetry: true }
+  );
+
+  if (apiData && apiData.ok && apiData.days) {
+    if (!hasPendingOffline) {
+      for (const day of DAYS_ORDER) {
+        if (apiData.days[day]?.comida && apiData.days[day]?.cena) {
+          state.planMap[day] = {
+            comida: Number(apiData.days[day].comida.recipe_id),
+            cena: Number(apiData.days[day].cena.recipe_id)
+          };
+        }
+      }
+      savePlanToStorage();
+    }
+
+    if (Array.isArray(apiData.saved_menus)) {
+      const merged = mergeSavedMenusAcrossDevices(apiData.saved_menus, state.savedMenus);
+      if (merged.length > 0) {
+        state.savedMenus = merged;
+        saveMenusToStorage();
       }
     }
-    if (Array.isArray(apiData.saved_menus) && apiData.saved_menus.length > 0) {
-      state.savedMenus = apiData.saved_menus;
+
+    renderAll();
+    if (document.getElementById('saved-menus-modal')?.classList.contains('is-open')) {
+      renderSavedMenusList();
     }
-    savePlanToStorage();
+    if (isManual) {
+      showToast('✓ Menú activo y menús guardados sincronizados con el servidor multidispositivo.');
+    }
+  } else {
+    renderAll();
+    if (isManual) {
+      showToast('Modo local activo: tus cambios están guardados en este dispositivo.');
+    }
   }
-  renderAll();
+  updateSyncStatusButton();
+}
+
+async function syncInitialData() {
+  await syncWithServerDevices(false);
 }
 
 function renderAll() {
@@ -924,15 +1051,10 @@ function renderAlternativesModalContent() {
     btn.classList.toggle('is-active', btn.getAttribute('data-alt-sort') === state.alternativesSortBy);
   });
 
-  const q = state.alternativesSearchQuery.trim().toLowerCase();
-  const filteredAlts = compat.alternatives.filter(r => {
-    if (!q) return true;
-    return (
-      r.name.toLowerCase().includes(q) ||
-      r.cooking_method.toLowerCase().includes(q) ||
-      r.chef_tip.toLowerCase().includes(q)
-    );
-  });
+  const q = state.alternativesSearchQuery.trim();
+  const filteredAlts = q
+    ? searchRecipesByName(q, { recipes: compat.alternatives, ingredients: INGREDIENTS_DB })
+    : compat.alternatives;
 
   const catExplain =
     compat.required_category === 'arroz_fijo'
@@ -1674,9 +1796,18 @@ function renderCatalogView() {
   const countEl = document.getElementById('catalog-count-label');
   if (!gridEl) return;
 
-  const q = state.catalogSearchQuery.trim().toLowerCase();
+  const q = state.catalogSearchQuery.trim();
   const cat = state.catalogCategoryFilter;
   const favSet = new Set(state.favorites.map(Number));
+
+  const catalogInputEl = document.getElementById('catalog-search-input');
+  if (catalogInputEl && document.activeElement !== catalogInputEl && catalogInputEl.value !== state.catalogSearchQuery) {
+    catalogInputEl.value = state.catalogSearchQuery;
+  }
+  const globalInputEl = document.getElementById('global-recipe-name-search');
+  if (globalInputEl && document.activeElement !== globalInputEl && globalInputEl.value !== state.catalogSearchQuery) {
+    globalInputEl.value = state.catalogSearchQuery;
+  }
 
   document.querySelectorAll('[data-catalog-sort]').forEach(btn => {
     btn.classList.toggle('is-active', btn.getAttribute('data-catalog-sort') === state.catalogSortBy);
@@ -1691,30 +1822,28 @@ function renderCatalogView() {
       : `🌱 Solo temporada (${capitalize(state.season)})`;
   }
 
-  const filtered = RECIPES_DB.filter(r => {
-    const matchCat =
-      cat === 'all'
-        ? true
-        : cat === 'favorites'
-          ? favSet.has(r.id)
-          : r.category === cat;
-    const matchSeason =
-      !state.catalogSeasonOnly ||
-      (r.seasons || '').split(',').map(s => s.trim()).includes(state.season);
-    const matchQuery =
-      q === '' ||
-      r.name.toLowerCase().includes(q) ||
-      r.cooking_method.toLowerCase().includes(q) ||
-      r.chef_tip.toLowerCase().includes(q);
-    return matchCat && matchSeason && matchQuery;
+  const baseRecipesPool = cat === 'favorites'
+    ? RECIPES_DB.filter(r => favSet.has(r.id))
+    : RECIPES_DB;
+
+  const matchedByName = searchRecipesByName(q, {
+    category: (cat === 'all' || cat === 'favorites') ? 'all' : cat,
+    season: state.catalogSeasonOnly ? state.season : 'all',
+    recipes: baseRecipesPool,
+    ingredients: INGREDIENTS_DB
   });
 
-  const sorted = sortRecipesList(filtered, state.catalogSortBy, state.season, favSet);
+  // Si el usuario está buscando por nombre y mantiene el orden "Recomendadas", respetamos la relevancia del título
+  const sorted = (q !== '' && state.catalogSortBy === 'recommended')
+    ? matchedByName
+    : sortRecipesList(matchedByName, state.catalogSortBy, state.season, favSet);
 
   if (countEl) {
-    countEl.textContent = state.catalogSeasonOnly
-      ? `${sorted.length} recetas de ${capitalize(state.season)}`
-      : `${sorted.length} de 200 recetas verificadas`;
+    countEl.textContent = q !== ''
+      ? `${sorted.length} coincidencia(s) para "${q}"`
+      : (state.catalogSeasonOnly
+          ? `${sorted.length} recetas de ${capitalize(state.season)}`
+          : `${sorted.length} de 200 recetas verificadas`);
   }
 
   if (sorted.length === 0) {
@@ -1753,8 +1882,10 @@ function renderCatalogView() {
           <p class="slot-meta-line">${CATEGORY_LABELS[r.category]} · ${r.protein_g}g prot · ${inSeason ? `🌱 En temporada` : `Otra estación`}</p>
           <p class="recipe-card-tip">${escapeHtml(r.chef_tip)}</p>
         </div>
-        <div class="recipe-card-footer">
-          <span class="slot-meta-line">${escapeHtml(r.cooking_method)}</span>
+        <div class="recipe-card-footer" style="flex-wrap: wrap;">
+          <button type="button" class="btn-ghost" style="padding: 0.35rem 0.55rem; font-size: 0.78rem;" data-slot-fridge-recipe="${r.id}" title="Asignar esta receta a un día de tu semana">
+            📅 Añadir al Menú
+          </button>
           <button type="button" class="btn-secondary" data-open-recipe="${r.id}">
             Ficha e Ingredientes
           </button>
@@ -1844,9 +1975,15 @@ function renderFridgeView() {
     }
   }
 
-  // Ejecutar búsqueda con engine.js
+  const fridgeNameInputEl = document.getElementById('fridge-recipe-name-input');
+  if (fridgeNameInputEl && document.activeElement !== fridgeNameInputEl && fridgeNameInputEl.value !== state.fridgeRecipeNameQuery) {
+    fridgeNameInputEl.value = state.fridgeRecipeNameQuery;
+  }
+
+  // Ejecutar búsqueda combinada (ingredientes en nevera y/o nombre de receta) con engine.js
   const results = searchRecipesByFridgeIngredients({
     ingredientIds: Array.from(state.fridgeIngredients),
+    recipeNameQuery: state.fridgeRecipeNameQuery,
     ignorePantryBasics: state.fridgeIgnorePantry,
     mealSlot: state.fridgeMealSlotFilter,
     season: state.fridgeSeasonFilter,
@@ -1855,6 +1992,7 @@ function renderFridgeView() {
   });
 
   const fullMatchesCount = results.filter(r => r.canCookNow).length;
+  const hasNameQuery = state.fridgeRecipeNameQuery.trim().length > 0;
 
   if (resultsCountEl) {
     resultsCountEl.textContent = `${results.length} recetas (${fullMatchesCount} listas para cocinar ya)`;
@@ -1862,7 +2000,9 @@ function renderFridgeView() {
   if (resultsTitleEl) {
     resultsTitleEl.textContent = fullMatchesCount > 0
       ? `¡Tienes ${fullMatchesCount} receta(s) 100% listas para cocinar sin comprar nada!`
-      : 'Recetas mediterráneas recomendadas según tus ingredientes';
+      : (hasNameQuery && state.fridgeIngredients.size === 0
+          ? `Resultados por nombre para "${state.fridgeRecipeNameQuery.trim()}"`
+          : 'Recetas mediterráneas recomendadas según tus ingredientes');
   }
 
   if (!resultsGridEl) return;
@@ -3034,7 +3174,7 @@ async function handleSaveCurrentMenu(event) {
   state.savedMenus.unshift(newSaved);
   saveMenusToStorage();
 
-  await apiFetch('api/save_menu.php', {
+  const saveApiRes = await apiFetch('api/save_menu.php', {
     method: 'POST',
     body: JSON.stringify({
       action: 'save',
@@ -3044,6 +3184,11 @@ async function handleSaveCurrentMenu(event) {
       plan: state.planMap
     })
   });
+
+  if (saveApiRes && saveApiRes.ok && saveApiRes.saved_id) {
+    newSaved.id = Number(saveApiRes.saved_id);
+    saveMenusToStorage();
+  }
 
   inputEl.value = '';
   renderSavedMenusList();
@@ -3245,7 +3390,11 @@ function setupEventListeners() {
       return;
     }
 
-    // 3. Conmutador Modo Claro / Oscuro
+    // 3. Conmutador Modo Claro / Oscuro y Sincronización Multidispositivo
+    if (target.closest('#sync-devices-btn')) {
+      await syncWithServerDevices(true);
+      return;
+    }
     if (target.closest('#theme-toggle-btn')) {
       applyTheme(state.theme === 'dark' ? 'light' : 'dark');
       return;
@@ -3591,6 +3740,8 @@ function setupEventListeners() {
       state.catalogSortBy = 'recommended';
       const searchInput = document.getElementById('catalog-search-input');
       if (searchInput) searchInput.value = '';
+      const globalSearchInput = document.getElementById('global-recipe-name-search');
+      if (globalSearchInput) globalSearchInput.value = '';
       document.querySelectorAll('[data-catalog-cat]').forEach(b => {
         b.classList.toggle('is-active', b.getAttribute('data-catalog-cat') === 'all');
       });
@@ -3722,17 +3873,23 @@ function setupEventListeners() {
 
     if (target.closest('#fridge-clear-all-btn')) {
       state.fridgeIngredients.clear();
+      state.fridgeRecipeNameQuery = '';
+      const fridgeNameInput = document.getElementById('fridge-recipe-name-input');
+      if (fridgeNameInput) fridgeNameInput.value = '';
       saveFridgeIngredients();
       renderFridgeView();
-      showToast('Nevera vaciada. Selecciona ingredientes para ver recetas.');
+      showToast('Nevera vaciada. Selecciona ingredientes o busca una receta por nombre.');
       return;
     }
 
     if (target.closest('#fridge-add-input-btn')) {
       const inputEl = document.getElementById('fridge-ingredient-search-input');
       if (inputEl && inputEl.value.trim()) {
-        const val = inputEl.value.trim().toLowerCase();
-        const found = INGREDIENTS_DB.find(i => i.name.toLowerCase() === val || i.name.toLowerCase().includes(val));
+        const normVal = normalizeSearchText(inputEl.value);
+        const found = INGREDIENTS_DB.find(i => {
+          const normIng = normalizeSearchText(i.name);
+          return normIng === normVal || normIng.includes(normVal);
+        });
         if (found) {
           state.fridgeIngredients.add(found.id);
           saveFridgeIngredients();
@@ -3808,6 +3965,16 @@ function setupEventListeners() {
     });
   }
 
+  // Buscador de recetas por nombre dentro del módulo Nevera
+  const fridgeRecipeNameInput = document.getElementById('fridge-recipe-name-input');
+  if (fridgeRecipeNameInput) {
+    const debouncedFridgeNameRender = createDebounce(() => renderFridgeView(), 140);
+    fridgeRecipeNameInput.addEventListener('input', e => {
+      state.fridgeRecipeNameQuery = e.target.value || '';
+      debouncedFridgeNameRender();
+    });
+  }
+
   // Respaldo delegado sin atributos inline para imágenes rotas (compatible con CSP estricto)
   document.addEventListener('error', e => {
     const imgEl = e.target;
@@ -3817,12 +3984,47 @@ function setupEventListeners() {
     }
   }, true);
 
+  // Buscador rápido global de recetas por nombre (visible desde cualquier vista)
+  const globalRecipeSearchInput = document.getElementById('global-recipe-name-search');
+  if (globalRecipeSearchInput) {
+    const debouncedGlobalSearch = createDebounce(() => {
+      if (state.catalogSearchQuery.trim() !== '' && state.activeView !== 'catalog') {
+        switchView('catalog');
+      } else {
+        renderCatalogView();
+      }
+    }, 160);
+
+    globalRecipeSearchInput.addEventListener('input', e => {
+      state.catalogSearchQuery = e.target.value || '';
+      const catalogInput = document.getElementById('catalog-search-input');
+      if (catalogInput) catalogInput.value = state.catalogSearchQuery;
+      debouncedGlobalSearch();
+    });
+
+    globalRecipeSearchInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        state.catalogSearchQuery = globalRecipeSearchInput.value || '';
+        const catalogInput = document.getElementById('catalog-search-input');
+        if (catalogInput) catalogInput.value = state.catalogSearchQuery;
+        if (state.activeView !== 'catalog') {
+          switchView('catalog');
+        } else {
+          renderCatalogView();
+        }
+      }
+    });
+  }
+
   // Buscador en vivo del Recetario con debounce para evitar repintado por tecla
   const searchInput = document.getElementById('catalog-search-input');
   if (searchInput) {
     const debouncedCatalogRender = createDebounce(() => renderCatalogView(), 150);
     searchInput.addEventListener('input', e => {
       state.catalogSearchQuery = e.target.value || '';
+      const globalInput = document.getElementById('global-recipe-name-search');
+      if (globalInput) globalInput.value = state.catalogSearchQuery;
       debouncedCatalogRender();
     });
   }
@@ -3853,6 +4055,11 @@ function setupEventListeners() {
     if (e.key === 'Escape') {
       closeAllModals();
     }
+  });
+
+  // Re-sincronizar automáticamente con el servidor al recuperar la conexión móvil o Wi-Fi
+  window.addEventListener('online', () => {
+    syncWithServerDevices(false);
   });
 
   // Re-adquirir Screen Wake Lock automáticamente al volver a la pestaña con Modo Cocina abierto

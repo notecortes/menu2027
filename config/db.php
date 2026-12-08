@@ -222,3 +222,71 @@ function sanitizeRecipeSourceMetadata(array &$recipe): void
         $recipe['source_name'] = $catNames[$category] ?? 'Bon Viveur / Directo al Paladar';
     }
 }
+
+/**
+ * Normaliza una cadena en español eliminando tildes, diéresis y signos de puntuación
+ * sin depender de extensiones externas (100% compatible con cualquier hosting PHP 7.4+).
+ *
+ * @param string $value Texto de entrada
+ * @return string Texto en minúsculas sin acentos y con espacios simples
+ */
+function normalizeSpanishSearchText(string $value): string
+{
+    $trimmed = function_exists('mb_substr') ? mb_substr(trim($value), 0, 120, 'UTF-8') : substr(trim($value), 0, 120);
+    $map = [
+        'Á'=>'a','À'=>'a','Ä'=>'a','Â'=>'a','á'=>'a','à'=>'a','ä'=>'a','â'=>'a',
+        'É'=>'e','È'=>'e','Ë'=>'e','Ê'=>'e','é'=>'e','è'=>'e','ë'=>'e','ê'=>'e',
+        'Í'=>'i','Ì'=>'i','Ï'=>'i','Î'=>'i','í'=>'i','ì'=>'i','ï'=>'i','î'=>'i',
+        'Ó'=>'o','Ò'=>'o','Ö'=>'o','Ô'=>'o','ó'=>'o','ò'=>'o','ö'=>'o','ô'=>'o',
+        'Ú'=>'u','Ù'=>'u','Ü'=>'u','Û'=>'u','ú'=>'u','ù'=>'u','ü'=>'u','û'=>'u',
+        'Ñ'=>'n','ñ'=>'n','Ç'=>'c','ç'=>'c'
+    ];
+    $ascii = strtolower(strtr($trimmed, $map));
+    $clean = (string)preg_replace('/[^a-z0-9\s]+/', ' ', $ascii);
+    return trim((string)preg_replace('/\s+/', ' ', $clean));
+}
+
+/**
+ * Comprueba si un texto objetivo contiene todos los términos de búsqueda normalizados
+ * admitiendo variaciones habituales singular/plural en español.
+ *
+ * @param string $haystack Texto donde buscar (ej. nombre de receta)
+ * @param string $query Consulta introducida por el usuario
+ * @return bool True si todos los términos coinciden
+ */
+function matchesSpanishSearchQuery(string $haystack, string $query): bool
+{
+    $normQuery = normalizeSpanishSearchText($query);
+    if ($normQuery === '') {
+        return true;
+    }
+    $normHaystack = normalizeSpanishSearchText($haystack);
+    if ($normHaystack === '') {
+        return false;
+    }
+    $tokens = explode(' ', $normQuery);
+    foreach ($tokens as $token) {
+        if ($token === '') {
+            continue;
+        }
+        $matched = strpos($normHaystack, $token) !== false;
+        if (!$matched && strlen($token) >= 5) {
+            if (substr($token, -1) === 's') {
+                $cand1 = substr($token, 0, -1);
+                if (strlen($cand1) >= 4 && strpos($normHaystack, $cand1) !== false) {
+                    $matched = true;
+                }
+            }
+            if (!$matched && substr($token, -2) === 'es') {
+                $cand2 = substr($token, 0, -2);
+                if (strlen($cand2) >= 4 && strpos($normHaystack, $cand2) !== false) {
+                    $matched = true;
+                }
+            }
+        }
+        if (!$matched) {
+            return false;
+        }
+    }
+    return true;
+}

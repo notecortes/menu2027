@@ -18,12 +18,7 @@ try {
     $arrozDayRaw = strtolower(trim((string)($_GET['arroz_day'] ?? 'viernes')));
     $arrozDay = ($arrozDayRaw === 'ninguno') ? 'ninguno' : sanitizeDayOfWeek($arrozDayRaw, 'viernes');
 
-    // Si hay un día configurado para el Arroz blanco a la cubana ligero, asegurar que esté asignado a ese día
-    if ($arrozDay !== 'ninguno') {
-        $stmtLock = $pdo->prepare("UPDATE weekly_plans SET recipe_id = 1, is_locked = 1 WHERE day_of_week = :day AND meal_type = 'comida'");
-        $stmtLock->execute([':day' => $arrozDay]);
-    }
-
+    // Petición GET estrictamente de solo lectura (sin mutar la base de datos)
     $sql = "
         SELECT 
             wp.id AS slot_id,
@@ -98,8 +93,8 @@ try {
     $totalWeekKcal = array_sum(array_column($days, 'daily_kcal'));
     $avgDailyKcal = (int)round($totalWeekKcal / 7);
 
-    // Obtener menús guardados
-    $savedStmt = $pdo->query("SELECT id, menu_name, season, diners, avg_daily_kcal, created_at FROM saved_menus ORDER BY created_at DESC LIMIT 30");
+    // Obtener menús guardados incluyendo plan_json para sincronización multidispositivo (PC, tablet y móvil)
+    $savedStmt = $pdo->query("SELECT id, menu_name, season, diners, avg_daily_kcal, plan_json, created_at FROM saved_menus ORDER BY created_at DESC LIMIT 30");
     $savedMenus = $savedStmt->fetchAll();
 
     sendJsonResponse([

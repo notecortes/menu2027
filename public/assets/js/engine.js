@@ -391,7 +391,7 @@ export const RECIPES_DB = [
     name: 'Merluza a la plancha al ajillo ligero con espárragos trigueros',
     category: 'pescado',
     meal_slot: 'dinner',
-    seasons: 'primavera,verano,otono,invierno',
+    seasons: 'primavera,otono',
     kcal: 310, protein_g: 34, carbs_g: 8, fat_g: 14, prep_minutes: 15,
     cooking_method: 'Plancha antiadherente',
     image_url: 'assets/img/pescado.jpg',
@@ -598,8 +598,8 @@ export const RECIPES_DB = [
     ],
     steps: [
       { step_number: 1, instruction: 'Extiende los boquerones abiertos sin espina en una fuente de horno con la piel hacia abajo.', timer_seconds: 180 },
-      { step_number: 2, instruction: 'Reparte por encima el ajo muy picado, perejil, zumo de limón y el AOVE. Hornea a 200 °C.', timer_seconds: 480 },
-      { step_number: 3, instruction: 'Sírvelos calientes junto a la ensalada fresca de brotes verdes.', timer_seconds: 60 }
+      { step_number: 2, instruction: 'Reparte por encima el ajo muy picado, perejil, zumo de limón y el AOVE. Hornea a 200 °C durante 8 minutos hasta que queden jugosos.', timer_seconds: 480 },
+      { step_number: 3, instruction: 'Sirve los boquerones recién horneados acompañados de la ensalada fresca de brotes tiernos aliñada con unas gotas de limón.', timer_seconds: 60 }
     ]
   },
   {
@@ -706,7 +706,7 @@ export const RECIPES_DB = [
     ],
     steps: [
       { step_number: 1, instruction: 'Dora los dientes de ajo enteros con un golpe seco en una cazuela con el AOVE y sella los dados de pollo salpimentados.', timer_seconds: 360 },
-      { step_number: 2, instruction: 'Añade los champiñones laminados y saltea hasta que tomen color dorado.', timer_seconds: 300 },
+      { step_number: 2, instruction: 'Añade los champiñones frescos laminados y saltéalos a fuego medio-alto durante 5 minutos hasta que suelten su jugo y tomen color dorado.', timer_seconds: 300 },
       { step_number: 3, instruction: 'Vierte el caldo de verduras, tapa y cocina a fuego medio hasta que reduzca la salsa.', timer_seconds: 480 }
     ]
   },
@@ -816,7 +816,7 @@ export const RECIPES_DB = [
     ],
     steps: [
       { step_number: 1, instruction: 'Dora los trozos de conejo magro junto a los ajos laminados y una rama de romero en la cazuela con el AOVE.', timer_seconds: 480 },
-      { step_number: 2, instruction: 'Incorpora los corazones de alcachofa en cuartos y rehoga 2 minutos.', timer_seconds: 180 },
+      { step_number: 2, instruction: 'Incorpora los corazones de alcachofa limpios cortados en cuartos y rehógalos 3 minutos para que se impregnen del aceite aromático de ajo y romero.', timer_seconds: 180 },
       { step_number: 3, instruction: 'Vierte el caldo de verduras caliente, tapa la cazuela y cocina a fuego suave hasta que la carne esté muy tierna.', timer_seconds: 900 }
     ]
   },
@@ -926,7 +926,7 @@ export const RECIPES_DB = [
     steps: [
       { step_number: 1, instruction: 'Prepara la ensalada murciana mezclando el tomate troceado, la cebolleta en juliana fina y el huevo duro en gajos con el AOVE.', timer_seconds: 240 },
       { step_number: 2, instruction: 'Marca los filetes de pavo salpimentados con orégano en la plancha bien caliente.', timer_seconds: 240 },
-      { step_number: 3, instruction: 'Sirve los filetes recién hechos acompañados del moje murciano fresco.', timer_seconds: 60 }
+      { step_number: 3, instruction: 'Sirve los filetes de pavo recién hechos y jugosos acompañados al lado de una ración generosa del moje murciano bien fresco.', timer_seconds: 60 }
     ]
   },
   {
@@ -962,7 +962,7 @@ export const RECIPES_DB = [
     name: 'Pisto manchego tradicional con huevo campero escalfado',
     category: 'verdura_huevo',
     meal_slot: 'both',
-    seasons: 'primavera,verano,otono,invierno',
+    seasons: 'primavera,verano,otono',
     kcal: 310, protein_g: 15, carbs_g: 19, fat_g: 17, prep_minutes: 25,
     cooking_method: 'Pochado lento + Escalfado',
     image_url: 'assets/img/verduras.jpg',
@@ -1092,7 +1092,7 @@ export const RECIPES_DB = [
     steps: [
       { step_number: 1, instruction: 'Cuece al vapor o en agua hirviendo las judías verdes, la zanahoria, los corazones de alcachofa y los guisantes hasta que queden al dente.', timer_seconds: 720 },
       { step_number: 2, instruction: 'En una sartén dora ligeramente el ajo con los taquitos de jamón serrano magro y media cucharadita de AOVE; incorpora las verduras escurridas y saltea.', timer_seconds: 240 },
-      { step_number: 3, instruction: 'Corona cada plato de menestra con un huevo poché recién hecho.', timer_seconds: 180 }
+      { step_number: 3, instruction: 'Escalfa el huevo campero 3 minutos en agua suave con unas gotas de vinagre y corona cada plato de menestra caliente para romper la yema al servir.', timer_seconds: 180 }
     ]
   },
   {
@@ -1130,7 +1130,7 @@ export const RECIPES_DB = [
     name: 'Revuelto casero de espárragos trigueros, ajetes y champiñones',
     category: 'verdura_huevo',
     meal_slot: 'dinner',
-    seasons: 'primavera,otono,invierno',
+    seasons: 'primavera,otono',
     kcal: 290, protein_g: 17, carbs_g: 9, fat_g: 19, prep_minutes: 14,
     cooking_method: 'Salteado y cuajado suave',
     image_url: 'assets/img/verduras.jpg',
@@ -1146,7 +1146,7 @@ export const RECIPES_DB = [
       { ingredient_id: 9, amount_per_diner: 7, notes: 'Salteado previo' }
     ],
     steps: [
-      { step_number: 1, instruction: 'Limpia y trocea los espárragos trigueros y lamina los champiñones.', timer_seconds: 180 },
+      { step_number: 1, instruction: 'Retira el extremo leñoso de los espárragos trigueros, trocéalos en bastones tiernos y limpia y lamina finamente los champiñones frescos.', timer_seconds: 180 },
       { step_number: 2, instruction: 'Saltea en sartén con el AOVE y los ajetes a fuego medio-alto hasta que los trigueros estén tiernos.', timer_seconds: 360 },
       { step_number: 3, instruction: 'Vierte los huevos ligeramente batidos, baja el fuego al mínimo y remueve sin parar retirando del calor antes de que se seque.', timer_seconds: 120 }
     ]
@@ -1157,7 +1157,7 @@ export const RECIPES_DB = [
     name: 'Berenjenas asadas rellenas de verduras y pavo con requesón',
     category: 'verdura_huevo',
     meal_slot: 'both',
-    seasons: 'primavera,verano,otono,invierno',
+    seasons: 'primavera,verano,otono',
     kcal: 340, protein_g: 26, carbs_g: 18, fat_g: 16, prep_minutes: 28,
     cooking_method: 'Horno / Gratinado sin bechamel',
     image_url: 'assets/img/verduras.jpg',
@@ -1331,7 +1331,7 @@ export function resolveDishSpecificImage(r) {
   if ((/^(crema|sopa-crema)\b/.test(title) && /(calabaza|zanahoria|lenteja|tomate)/.test(title)) || /crema suave de calabaza/.test(title)) {
     return 'assets/img/crema_calabaza.jpg';
   }
-  if (/^(crema|sopa|vichyssoise|purrusalda|potaje\s+cremoso)/.test(title) || /con crema suave/.test(title)) {
+  if (/^(crema|sopa|vichyssoise|purrusalda|potaje\s+cremoso)/.test(title)) {
     return 'assets/img/crema_verduras.jpg';
   }
 
@@ -1353,7 +1353,7 @@ export function resolveDishSpecificImage(r) {
     return 'assets/img/legumbres.jpg';
   }
 
-  // 4. Pescados: distingue pescado azul pequeño, salmón/trucha, túnidos, salsa, horno entero y plancha
+  // 4. Pescados: distingue pescado azul pequeño, salmón/trucha, a la gallega, salsa de tomate, salsa verde, túnidos, horno y plancha
   if (r.category === 'pescado') {
     if (/(sardina|boquer[oó]n|caballa)/.test(title)) {
       return 'assets/img/sardinas_boquerones.jpg';
@@ -1361,11 +1361,17 @@ export function resolveDishSpecificImage(r) {
     if (/(salm[oó]n|trucha)/.test(title)) {
       return 'assets/img/salmon_plancha.jpg';
     }
+    if (/(a la gallega|piment[oó]n de la vera)/.test(title)) {
+      return 'assets/img/merluza_gallega.jpg';
+    }
+    if (/(salsa de tomate|con tomate|tomate natural)/.test(title)) {
+      return 'assets/img/pescado_tomate.jpg';
+    }
+    if (/(salsa verde|en cazuela)/.test(title)) {
+      return 'assets/img/pescado_salsa.jpg';
+    }
     if (/(at[uú]n|bonito|emperador)/.test(title)) {
       return 'assets/img/pescado_azul.jpg';
-    }
-    if (/(salsa verde|en cazuela|salsa de tomate|a la gallega)/.test(title)) {
-      return 'assets/img/pescado_salsa.jpg';
     }
     if (/(al horno|a la espalda|panadera)/.test(title)) {
       return 'assets/img/pescado_horno.jpg';
@@ -1373,8 +1379,11 @@ export function resolveDishSpecificImage(r) {
     return 'assets/img/pescado.jpg';
   }
 
-  // 5. Aves y carnes magras: distingue brochetas, lomo de cerdo, albóndigas, conejo/ajillo, guisos y plancha
+  // 5. Aves y carnes magras: distingue hamburguesas sin pan, brochetas, lomo, albóndigas, chilindrón/cazadora, conejo/ajillo, guisos y plancha
   if (r.category === 'ave_carne_magra') {
+    if (/hamburguesa/.test(title)) {
+      return 'assets/img/hamburguesa_pavo.jpg';
+    }
     if (/(pinchos morunos|brocheta)/.test(title)) {
       return 'assets/img/brochetas_pollo.jpg';
     }
@@ -1384,18 +1393,30 @@ export function resolveDishSpecificImage(r) {
     if (/(alb[oó]ndiga|filete ruso)/.test(title)) {
       return 'assets/img/albondigas_salsa.jpg';
     }
+    if (/(chilindr[oó]n|a la cazadora)/.test(title)) {
+      return 'assets/img/pollo_chilindron.jpg';
+    }
     if (/(conejo|contramuslo|ajillo|romero|adobo canario|al horno con patata|alcachofas y trigueros)/.test(title)) {
       return 'assets/img/conejo_pollo_ajillo.jpg';
     }
-    if (/(estofad|guisad|chilindr[oó]n|salsa amarilla|al lim[oó]n con zanahorias|blanqueta)/.test(title)) {
+    if (/(estofad|guisad|salsa amarilla|al lim[oó]n con zanahorias|blanqueta)/.test(title)) {
       return 'assets/img/guiso_ave.jpg';
     }
     return 'assets/img/aves.jpg';
   }
 
-  // 6. Verduras y huevos: rellenos al horno, tortillas, revueltos, pisto/tumbet, menestra verde, ensaladas y parrilladas
-  if (/(berenjenas.*rellenas|calabacines.*rellenos|pimientos.*rellenos|champi[nñ]ones grandes al horno|milhojas de berenjena|tomates asados al horno)/.test(title)) {
+  // 6. Verduras y huevos: champiñones al horno, tomate/berenjena con requesón, calabaza asada, rellenos, tortilla francesa, tortilla redonda, revueltos, pisto, menestra, ensaladas y parrillada
+  if (/(champi[nñ]ones grandes al horno|cazuela de champi[nñ]ones)/.test(title)) {
+    return 'assets/img/champinones_horno.jpg';
+  }
+  if (/(tomates asados al horno|milhojas de berenjena)/.test(title)) {
+    return 'assets/img/tomate_berenjena_requeson.jpg';
+  }
+  if (/(berenjenas.*rellenas|calabacines.*rellenos|pimientos.*rellenos)/.test(title)) {
     return 'assets/img/verduras_rellenas.jpg';
+  }
+  if (/tortilla francesa/.test(title)) {
+    return 'assets/img/tortilla_francesa.jpg';
   }
   if (/\btortilla\b/.test(title)) {
     return 'assets/img/tortilla.jpg';
@@ -1403,16 +1424,19 @@ export function resolveDishSpecificImage(r) {
   if (/(revuelto|zarangollo)/.test(title)) {
     return 'assets/img/revuelto.jpg';
   }
+  if (/calabaza asada/.test(title)) {
+    return 'assets/img/calabaza_asada.jpg';
+  }
   if (/(pipirrana|ensalada|cogollos de tudela)/.test(title)) {
     return 'assets/img/ensalada_huerta.jpg';
   }
   if (/(pisto|flamenca|tumbet|alboron[ií]a)/.test(title)) {
     return 'assets/img/verduras.jpg';
   }
-  if (/(menestra|jud[ií]as verdes|alcachofa|acelga|espinaca|guisantes tiernos|cazuela de champi[nñ]ones)/.test(title)) {
+  if (/(menestra|jud[ií]as verdes|alcachofa|acelga|espinaca|guisantes tiernos)/.test(title)) {
     return 'assets/img/menestra_judias.jpg';
   }
-  if (/(parrillada|escalivada|salteado templado|bastones de calabac[ií]n|calabaza asada)/.test(title)) {
+  if (/(parrillada|escalivada|salteado templado|bastones de calabac[ií]n)/.test(title)) {
     return 'assets/img/parrillada_verduras.jpg';
   }
   return 'assets/img/verduras.jpg';
@@ -2518,12 +2542,178 @@ export function generateBatchCookingPlan(
 }
 
 /**
+ * Normaliza un texto en español eliminando tildes/diacríticos y signos de puntuación
+ * para permitir búsquedas rápidas, tolerantes a acentos y legibles.
+ *
+ * @param {string} value - Cadena de entrada a normalizar
+ * @returns {string} Texto en minúsculas sin acentos y con espacios simples
+ */
+export function normalizeSearchText(value) {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Comprueba si un término individual coincide con un texto normalizado,
+ * aceptando variaciones habituales entre singular y plural en español.
+ *
+ * @param {string} token - Palabra normalizada buscada
+ * @param {string} normalizedField - Campo de texto ya normalizado donde buscar
+ * @returns {boolean} True si el término o su raíz singular aparece en el campo
+ */
+function doesTokenMatchSearchField(token, normalizedField) {
+  if (!token || !normalizedField) return false;
+  if (normalizedField.includes(token)) return true;
+
+  if (token.length >= 5) {
+    if (token.endsWith('s')) {
+      const withoutS = token.slice(0, -1);
+      if (withoutS.length >= 4 && normalizedField.includes(withoutS)) {
+        return true;
+      }
+    }
+    if (token.endsWith('es')) {
+      const withoutEs = token.slice(0, -2);
+      if (withoutEs.length >= 4 && normalizedField.includes(withoutEs)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Busca recetas por su nombre (y opcionalmente técnica o ingredientes) de forma
+ * insensible a tildes, mayúsculas y orden de las palabras, priorizando coincidencias en el título.
+ *
+ * @param {string} query - Nombre o palabras clave del plato a buscar (ej. "merluza gallega", "salmon horno")
+ * @param {Object} [options={}] - Filtros opcionales
+ * @param {string} [options.category='all'] - Categoría culinaria ('all', 'legumbre', 'pescado', 'ave_carne_magra', 'verdura_huevo', 'arroz_fijo')
+ * @param {string} [options.season='all'] - Estación del año ('all', 'primavera', 'verano', 'otono', 'invierno')
+ * @param {string} [options.mealSlot='all'] - Momento del día ('all', 'lunch', 'dinner')
+ * @param {number} [options.maxPrepMinutes=0] - Tiempo máximo en minutos (0 = sin límite)
+ * @param {boolean} [options.includeIngredients=true] - Si es true, también permite coincidir con nombres de ingredientes con menor prioridad
+ * @param {Array<Object>} [options.recipes=RECIPES_DB] - Catálogo de recetas sobre el que buscar
+ * @param {Array<Object>} [options.ingredients=INGREDIENTS_DB] - Catálogo de ingredientes
+ * @returns {Array<Object>} Lista de recetas ordenadas por relevancia de nombre
+ */
+export function searchRecipesByName(query = '', options = {}) {
+  const {
+    category = 'all',
+    season = 'all',
+    mealSlot = 'all',
+    maxPrepMinutes = 0,
+    includeIngredients = true,
+    recipes = RECIPES_DB,
+    ingredients = INGREDIENTS_DB
+  } = options;
+
+  const cleanQuery = normalizeSearchText(query);
+  const tokens = cleanQuery ? cleanQuery.split(' ').filter(Boolean) : [];
+  const ingredientsById = new Map(ingredients.map(ing => [ing.id, normalizeSearchText(ing.name)]));
+
+  const scoredResults = [];
+
+  for (const recipe of recipes) {
+    if (category !== 'all' && recipe.category !== category) {
+      continue;
+    }
+
+    if (season !== 'all') {
+      const seasonsList = String(recipe.seasons || '')
+        .split(',')
+        .map(s => s.trim().toLowerCase());
+      if (!seasonsList.includes(String(season).toLowerCase())) {
+        continue;
+      }
+    }
+
+    if (mealSlot !== 'all') {
+      if (recipe.meal_slot !== 'both' && recipe.meal_slot !== mealSlot) {
+        continue;
+      }
+    }
+
+    if (maxPrepMinutes > 0 && Number(recipe.prep_minutes) > Number(maxPrepMinutes)) {
+      continue;
+    }
+
+    if (tokens.length === 0) {
+      scoredResults.push({ recipe, score: 0 });
+      continue;
+    }
+
+    const normTitle = normalizeSearchText(recipe.name);
+    const titleWords = normTitle.split(' ');
+    const normSecondary = includeIngredients
+      ? [
+          normalizeSearchText(recipe.cooking_method),
+          ...(recipe.ingredients || []).map(item => ingredientsById.get(Number(item.ingredient_id)) || '')
+        ].join(' ')
+      : '';
+
+    let allTokensMatched = true;
+    let score = 0;
+
+    if (normTitle.startsWith(cleanQuery)) {
+      score += 140;
+    } else if (normTitle.includes(cleanQuery)) {
+      score += 100;
+    }
+
+    for (const token of tokens) {
+      const inTitle = doesTokenMatchSearchField(token, normTitle);
+      const inSecondary = !inTitle && includeIngredients && doesTokenMatchSearchField(token, normSecondary);
+
+      if (!inTitle && !inSecondary) {
+        allTokensMatched = false;
+        break;
+      }
+
+      if (inTitle) {
+        score += 45;
+        if (titleWords.some(word => word.startsWith(token))) {
+          score += 15;
+        }
+      } else {
+        score += 12;
+      }
+    }
+
+    if (allTokensMatched) {
+      score += Number(recipe.rating || 4.8);
+      scoredResults.push({ recipe, score });
+    }
+  }
+
+  if (tokens.length === 0) {
+    return scoredResults.map(item => item.recipe);
+  }
+
+  scoredResults.sort((a, b) => {
+    if (b.score !== a.score) {
+      return b.score - a.score;
+    }
+    return a.recipe.id - b.recipe.id;
+  });
+
+  return scoredResults.map(item => item.recipe);
+}
+
+/**
  * Busca y clasifica las recetas del catálogo en función de los ingredientes
- * que el usuario tiene disponibles en su nevera o despensa.
+ * que el usuario tiene disponibles en su nevera o despensa, permitiendo también
+ * filtrar o buscar directamente por nombre de receta.
  *
  * @param {Object} options - Parámetros de búsqueda
  * @param {Array<number|string>} [options.ingredientIds=[]] - IDs de ingredientes disponibles en la nevera
  * @param {Array<string>} [options.ingredientNames=[]] - Nombres o términos de ingredientes introducidos por el usuario
+ * @param {string} [options.recipeNameQuery=''] - Nombre o palabras clave de receta para combinar con la nevera o buscar directamente
  * @param {boolean} [options.ignorePantryBasics=true] - Si es true, considera que ingredientes básicos (AOVE, sal, ajo, caldo, pimentón) siempre están disponibles
  * @param {string} [options.mealSlot='all'] - 'all' | 'lunch' | 'dinner'
  * @param {string} [options.season='all'] - 'all' | 'primavera' | 'verano' | 'otono' | 'invierno'
@@ -2537,6 +2727,8 @@ export function searchRecipesByFridgeIngredients(options = {}) {
   const {
     ingredientIds = [],
     ingredientNames = [],
+    recipeNameQuery = '',
+    query = '',
     ignorePantryBasics = true,
     mealSlot = 'all',
     season = 'all',
@@ -2546,6 +2738,8 @@ export function searchRecipesByFridgeIngredients(options = {}) {
     ingredients = INGREDIENTS_DB
   } = options;
 
+  const cleanNameQuery = normalizeSearchText(recipeNameQuery || query);
+  const nameTokens = cleanNameQuery ? cleanNameQuery.split(' ').filter(Boolean) : [];
   const ingredientsById = new Map(ingredients.map(ing => [ing.id, ing]));
   const pantryBasicIds = new Set([9, 11, 46, 47]); // AOVE, Ajo fresco, Caldo de verduras, Pimentón de la Vera
 
@@ -2556,24 +2750,24 @@ export function searchRecipesByFridgeIngredients(options = {}) {
       .filter(id => !isNaN(id) && id > 0)
   );
 
-  // Si se pasaron nombres de ingredientes libres, buscar correspondencias en INGREDIENTS_DB
+  // Si se pasaron nombres de ingredientes libres, buscar correspondencias sin tildes en INGREDIENTS_DB
   if (Array.isArray(ingredientNames) && ingredientNames.length > 0) {
     const cleanNames = ingredientNames
-      .map(n => String(n).trim().toLowerCase())
+      .map(n => normalizeSearchText(n))
       .filter(n => n.length > 1);
 
     for (const ing of ingredients) {
-      const lowerName = ing.name.toLowerCase();
+      const normIngName = normalizeSearchText(ing.name);
       for (const term of cleanNames) {
-        if (lowerName.includes(term) || term.includes(lowerName)) {
+        if (normIngName.includes(term) || term.includes(normIngName)) {
           availableIds.add(ing.id);
         }
       }
     }
   }
 
-  // Si el usuario no ha seleccionado ningún ingrediente, devolvemos lista vacía
-  if (availableIds.size === 0) {
+  // Si el usuario no ha seleccionado ingredientes ni ha escrito un nombre de receta, devolvemos lista vacía
+  if (availableIds.size === 0 && nameTokens.length === 0) {
     return [];
   }
 
@@ -2598,6 +2792,15 @@ export function searchRecipesByFridgeIngredients(options = {}) {
     // Filtro por categoría
     if (category !== 'all' && recipe.category !== category) {
       continue;
+    }
+
+    // Filtro opcional por nombre de receta
+    if (nameTokens.length > 0) {
+      const normTitle = normalizeSearchText(recipe.name);
+      const matchesTitle = nameTokens.every(token => doesTokenMatchSearchField(token, normTitle));
+      if (!matchesTitle) {
+        continue;
+      }
     }
 
     const recipeIngs = recipe.ingredients || [];
@@ -2634,8 +2837,8 @@ export function searchRecipesByFridgeIngredients(options = {}) {
       }
     }
 
-    // Requisito: la receta debe contener al menos 1 ingrediente de los que el usuario tiene en la nevera
-    if (fridgeHitsCount === 0) {
+    // Cuando hay ingredientes seleccionados en nevera, exigir al menos 1 coincidencia real
+    if (availableIds.size > 0 && fridgeHitsCount === 0) {
       continue;
     }
 
@@ -2645,7 +2848,7 @@ export function searchRecipesByFridgeIngredients(options = {}) {
     const matchPercentage = Math.round((matchedCount / totalRequired) * 100);
     const canCookNow = missingCount === 0;
 
-    if (matchPercentage >= minMatchPercent) {
+    if (availableIds.size === 0 || matchPercentage >= minMatchPercent) {
       results.push({
         recipe,
         canCookNow,

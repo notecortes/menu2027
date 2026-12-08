@@ -34,6 +34,7 @@ try {
     if (isset($_GET['catalog']) && (int)$_GET['catalog'] === 1) {
         $season = isset($_GET['season']) ? strtolower(trim((string)$_GET['season'])) : '';
         $category = isset($_GET['category']) ? strtolower(trim((string)$_GET['category'])) : '';
+        $searchQuery = isset($_GET['q']) ? trim((string)$_GET['q']) : '';
 
         $sql = "SELECT * FROM recipes WHERE 1=1";
         $params = [];
@@ -50,11 +51,25 @@ try {
         $sql .= " ORDER BY is_friday_fixed DESC, category ASC, name ASC";
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
+        $allRows = $stmt->fetchAll();
+
+        $filteredRows = [];
+        foreach ($allRows as $row) {
+            sanitizeRecipeSourceMetadata($row);
+            if ($searchQuery !== '') {
+                $searchable = (string)($row['name'] ?? '') . ' ' . (string)($row['cooking_method'] ?? '');
+                if (!matchesSpanishSearchQuery($searchable, $searchQuery)) {
+                    continue;
+                }
+            }
+            $filteredRows[] = $row;
+        }
 
         sendJsonResponse([
             'ok' => true,
-            'total' => $stmt->rowCount(),
-            'recipes' => $stmt->fetchAll()
+            'total' => count($filteredRows),
+            'query' => $searchQuery,
+            'recipes' => $filteredRows
         ]);
     }
 

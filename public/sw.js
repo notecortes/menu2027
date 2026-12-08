@@ -4,7 +4,7 @@
  * dentro del supermercado o en la cocina sin conexión a internet.
  */
 
-const CACHE_NAME = 'meddiet-pro-cache-v8';
+const CACHE_NAME = 'meddiet-pro-cache-v9';
 const STATIC_ASSETS = [
   './',
   'manifest.webmanifest',
@@ -18,6 +18,8 @@ const STATIC_ASSETS = [
   'assets/img/arroz_cubana.jpg',
   'assets/img/aves.jpg',
   'assets/img/brochetas_pollo.jpg',
+  'assets/img/calabaza_asada.jpg',
+  'assets/img/champinones_horno.jpg',
   'assets/img/conejo_pollo_ajillo.jpg',
   'assets/img/crema_calabaza.jpg',
   'assets/img/crema_verduras.jpg',
@@ -27,21 +29,27 @@ const STATIC_ASSETS = [
   'assets/img/garbanzos.jpg',
   'assets/img/gazpacho_salmorejo.jpg',
   'assets/img/guiso_ave.jpg',
+  'assets/img/hamburguesa_pavo.jpg',
   'assets/img/legumbres.jpg',
   'assets/img/lomo_plancha.jpg',
   'assets/img/menestra_judias.jpg',
+  'assets/img/merluza_gallega.jpg',
   'assets/img/paella_huerta_pollo.jpg',
   'assets/img/parrillada_verduras.jpg',
   'assets/img/pescado.jpg',
   'assets/img/pescado_azul.jpg',
   'assets/img/pescado_horno.jpg',
   'assets/img/pescado_salsa.jpg',
+  'assets/img/pescado_tomate.jpg',
+  'assets/img/pollo_chilindron.jpg',
   'assets/img/potaje_alubias.jpg',
   'assets/img/revuelto.jpg',
   'assets/img/salmon_plancha.jpg',
   'assets/img/sardinas_boquerones.jpg',
   'assets/img/sopa_castellana.jpg',
+  'assets/img/tomate_berenjena_requeson.jpg',
   'assets/img/tortilla.jpg',
+  'assets/img/tortilla_francesa.jpg',
   'assets/img/verduras.jpg',
   'assets/img/verduras_rellenas.jpg'
 ];

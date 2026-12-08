@@ -14,6 +14,7 @@ try {
     $pdo = getDbConnection();
 
     $rawIngredients = trim((string)($_GET['ingredients'] ?? ''));
+    $nameQuery = trim((string)($_GET['q'] ?? ''));
     $selectedIds = [];
     if ($rawIngredients !== '') {
         foreach (explode(',', $rawIngredients) as $idStr) {
@@ -24,7 +25,7 @@ try {
         }
     }
 
-    if (empty($selectedIds)) {
+    if (empty($selectedIds) && $nameQuery === '') {
         sendJsonResponse([
             'ok' => true,
             'total' => 0,
@@ -136,6 +137,10 @@ try {
 
     $results = [];
     foreach ($grouped as $recipe) {
+        if ($nameQuery !== '' && !matchesSpanishSearchQuery((string)$recipe['name'], $nameQuery)) {
+            continue;
+        }
+
         $matched = [];
         $missing = [];
         $pantry = [];
@@ -157,7 +162,7 @@ try {
             }
         }
 
-        if ($fridgeHits === 0) {
+        if (!empty($selectedIds) && $fridgeHits === 0) {
             continue;
         }
 

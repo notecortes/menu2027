@@ -1,7 +1,7 @@
 <?php
 /**
  * MedDiet Pro — Punto de Entrada Principal (LAMP + Vanilla JS ES6+)
- * 100% compatible con servidores compartidos (cPanel, Plesk, Hostinger, Raiola) y Docker (puerto 6666).
+ * 100% compatible con servidores compartidos (cPanel, Plesk, Hostinger, Raiola) y Docker.
  */
 declare(strict_types=1);
 
@@ -16,7 +16,7 @@ if (!headers_sent()) {
 <html lang="es" data-theme="light">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>MedDiet Pro — Planificador Mediterráneo Hipocalórico (200 Recetas)</title>
     <meta name="description" content="Aplicación web profesional (LAMP + Vanilla JS ES6+) con 200 recetas mediterráneas españolas hipocalóricas verificadas, personalización de días, generador de PDF apaisado para nevera y recetario paso a paso, favoritos y copias de seguridad." />
     <meta property="og:title" content="MedDiet Pro — Planificador Mediterráneo Hipocalórico (200 Recetas)" />
@@ -24,6 +24,7 @@ if (!headers_sent()) {
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#3A5F32" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%233A5F32'/%3E%3Cpath d='M18 44c2-14 12-24 28-26-2 16-12 26-28 26z' fill='%23EBF1E8'/%3E%3Cpath d='M18 44c8-6 16-14 24-22' stroke='%233A5F32' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -31,6 +32,7 @@ if (!headers_sent()) {
     <link rel="stylesheet" href="assets/css/styles.css" />
   </head>
   <body>
+    <!-- TOP BAR CONTRACT: 3 ZONAS ESTRICTAS (Marca | 4 Enlaces | Acciones) -->
     <header class="top-header">
       <div class="top-header-inner">
         <button type="button" class="brand-wordmark" data-nav-view="planner">
@@ -56,6 +58,9 @@ if (!headers_sent()) {
         </nav>
 
         <div class="header-actions">
+          <button type="button" class="btn-secondary" id="sync-devices-btn" title="Sincronizar menú semanal y menús guardados entre móvil, tablet y ordenador" aria-label="Sincronizar entre dispositivos">
+            🔄 Sincronizar
+          </button>
           <button type="button" class="btn-secondary" id="theme-toggle-btn" aria-label="Cambiar a modo oscuro">
             Modo Oscuro
           </button>
@@ -66,7 +71,9 @@ if (!headers_sent()) {
       </div>
     </header>
 
+    <!-- CONTENEDOR PRINCIPAL SPA -->
     <main class="workspace-container">
+      <!-- CABECERA OPERATIVA Y CONTROLES CLÍNICOS -->
       <section class="hero-workspace-bar" aria-label="Configuración del plan semanal">
         <div class="workspace-title-block">
           <p class="workspace-kicker">Nutrición Clínica Española · 200 Recetas Verificadas · Déficit Calórico Saludable (1.350 – 1.600 kcal/día)</p>
@@ -77,6 +84,7 @@ if (!headers_sent()) {
         </div>
 
         <div class="controls-cluster">
+          <!-- Selector de Estación del Año -->
           <div class="segmented-group" role="group" aria-label="Estación del año">
             <button type="button" class="seg-btn is-active" data-season-btn="primavera" aria-pressed="true">Primavera</button>
             <button type="button" class="seg-btn" data-season-btn="verano" aria-pressed="false">Verano</button>
@@ -84,6 +92,7 @@ if (!headers_sent()) {
             <button type="button" class="seg-btn" data-season-btn="invierno" aria-pressed="false">Invierno</button>
           </div>
 
+          <!-- Selector de Comensales (1 a 12 personas) -->
           <div class="diners-stepper" role="group" aria-label="Número de comensales">
             <span class="diners-label">Comensales:</span>
             <button type="button" class="stepper-btn" id="diners-dec-btn" aria-label="Reducir comensales">−</button>
@@ -94,10 +103,26 @@ if (!headers_sent()) {
           <button type="button" class="btn-secondary" id="regenerate-week-btn">
             Generar Nueva Semana
           </button>
+
+          <!-- Buscador rápido global de recetas por nombre -->
+          <div class="quick-name-search-wrap" role="search" aria-label="Buscar recetas por nombre">
+            <label for="global-recipe-name-search" class="sr-only-label">Buscar receta por nombre</label>
+            <input
+              type="search"
+              id="global-recipe-name-search"
+              class="search-input quick-name-search-input"
+              placeholder="🔍 Buscar receta por nombre (ej. salmón, pisto...)"
+              autocomplete="off"
+            />
+          </div>
         </div>
       </section>
 
+      <!-- ==================================================================
+           VISTA 1: PLANIFICADOR SEMANAL (7 DÍAS · 14 COMIDAS)
+           ================================================================== -->
       <section id="view-planner" class="view-section is-active" aria-label="Calendario semanal">
+        <!-- Barra de Personalización, Generadores PDF (Nevera Apaisado + Recetas) y Backups -->
         <div class="planner-utility-bar" aria-label="Herramientas de personalización, impresión PDF y copias de seguridad">
           <div class="utility-summary-text" id="active-preferences-summary">
             <strong>Distribución activa:</strong> Arroz a la cubana (Viernes) · Legumbres (Martes, Jueves) · Pescado (Martes, Jueves) · 0 repeticiones semanales
@@ -124,6 +149,7 @@ if (!headers_sent()) {
           </div>
         </div>
 
+        <!-- Franja de Auditoría de Reglas Nutricionales Estrictas -->
         <div class="nutrition-summary-strip" aria-label="Resumen de reglas nutricionales">
           <div class="metric-cell">
             <span class="metric-title">Balance Diario Medio</span>
@@ -157,10 +183,16 @@ if (!headers_sent()) {
           </div>
         </div>
 
+        <!-- Pestañas deslizables por día en móvil -->
         <div class="mobile-day-strip" id="mobile-day-tabs" aria-label="Seleccionar día de la semana"></div>
+
+        <!-- Cuadrícula de 7 días (Lunes a Domingo) -->
         <div class="weekly-grid" id="weekly-planner-grid"></div>
       </section>
 
+      <!-- ==================================================================
+           VISTA 2: RECETARIO COMPLETO (200 RECETAS ESPAÑOLAS REALES)
+           ================================================================== -->
       <section id="view-catalog" class="view-section" aria-label="Catálogo de 200 recetas españolas">
         <div class="section-toolbar">
           <div class="segmented-group" role="group" aria-label="Filtrar por categoría gastronómica" style="flex-wrap: wrap;">
@@ -174,16 +206,18 @@ if (!headers_sent()) {
 
           <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
             <span class="slot-meta-line tabular-nums" id="catalog-count-label">200 recetas verificadas</span>
-            <label for="catalog-search-input" class="slot-meta-line" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0);">Buscar receta</label>
+            <label for="catalog-search-input" class="sr-only-label">Buscar receta por nombre</label>
             <input
               type="search"
               id="catalog-search-input"
               class="search-input"
-              placeholder="Buscar lentejas, merluza, pisto, pavo, gazpacho..."
+              placeholder="🔍 Buscar por nombre (ej. merluza gallega, salmorejo, chilindrón...)"
+              autocomplete="off"
             />
           </div>
         </div>
 
+        <!-- Barra de ordenación del Recetario (Valoración, Facilidad, Tiempo, Calorías) -->
         <div class="sort-bar" aria-label="Ordenar recetas del catálogo">
           <span class="slot-meta-line"><strong>Ordenar las 200 recetas por:</strong></span>
           <div class="sort-options-group">
@@ -199,6 +233,9 @@ if (!headers_sent()) {
         <div class="catalog-grid" id="catalog-recipes-grid"></div>
       </section>
 
+      <!-- ==================================================================
+           VISTA: ¿QUÉ TENGO EN LA NEVERA? (BUSCADOR DE APROVECHAMIENTO)
+           ================================================================== -->
       <section id="view-fridge" class="view-section" aria-label="Buscador por ingredientes de la nevera">
         <div class="section-toolbar" style="flex-direction: column; align-items: flex-start; gap: 0.75rem;">
           <div>
@@ -238,6 +275,22 @@ if (!headers_sent()) {
               <button type="button" class="btn-secondary" id="fridge-add-input-btn">
                 + Añadir a mi nevera
               </button>
+            </div>
+          </div>
+
+          <div style="margin-top: 0.9rem;">
+            <label for="fridge-recipe-name-input" class="fridge-group-title" style="display: block;">
+              3. O busca / filtra directamente una receta por su nombre:
+            </label>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+              <input
+                type="search"
+                id="fridge-recipe-name-input"
+                class="search-input"
+                style="flex: 1;"
+                placeholder="🔍 Escribe el nombre de un plato (ej. tortilla, lentejas, merluza, gazpacho...)"
+                autocomplete="off"
+              />
             </div>
           </div>
 
@@ -283,6 +336,9 @@ if (!headers_sent()) {
         <div class="catalog-grid" id="fridge-results-grid"></div>
       </section>
 
+      <!-- ==================================================================
+           VISTA 3: LISTA DE LA COMPRA EXACTA, COMPACTA Y AGRUPADA
+           ================================================================== -->
       <section id="view-shopping" class="view-section" aria-label="Lista de la compra semanal">
         <div class="section-toolbar">
           <div>
@@ -308,6 +364,7 @@ if (!headers_sent()) {
           </div>
         </div>
 
+        <!-- Formulario rápido para añadir artículos propios / desayuno / hogar a la lista de la compra -->
         <form id="add-custom-shopping-form" class="sort-bar" style="margin-bottom: 1.15rem; gap: 0.65rem;" aria-label="Añadir artículo personalizado a la lista de la compra">
           <label for="custom-shopping-input" class="slot-meta-line"><strong>Añadir extra o producto de desayuno/hogar:</strong></label>
           <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; flex: 1;">
@@ -327,6 +384,9 @@ if (!headers_sent()) {
         <div class="shopping-grid" id="shopping-aisles-grid"></div>
       </section>
 
+      <!-- ==================================================================
+           VISTA 4: ASISTENTE DE BATCH COOKING DOMINICAL (60-90 MIN)
+           ================================================================== -->
       <section id="view-batch" class="view-section" aria-label="Asistente de Batch Cooking Dominical">
         <div class="section-toolbar">
           <div>
@@ -341,9 +401,11 @@ if (!headers_sent()) {
       </section>
     </main>
 
+    <!-- CONTENEDORES EXCLUSIVOS PARA IMPRESIÓN / GENERACIÓN DE PDF NATIVO -->
     <section id="printable-fridge-sheet" class="print-only-sheet" aria-hidden="true"></section>
     <section id="printable-recipes-booklet" class="print-only-sheet" aria-hidden="true"></section>
 
+    <!-- BARRA DE NAVEGACIÓN INFERIOR FIJA EN MÓVIL -->
     <nav class="mobile-bottom-nav" aria-label="Navegación móvil">
       <button type="button" class="mobile-nav-btn is-active" data-nav-view="planner">
         <span>Planificador</span>
@@ -362,6 +424,9 @@ if (!headers_sent()) {
       </button>
     </nav>
 
+    <!-- ==================================================================
+         MODAL 1: FICHA COMPLETA DE RECETA
+         ================================================================== -->
     <div class="modal-backdrop" id="recipe-detail-modal" role="dialog" aria-modal="true" aria-labelledby="recipe-modal-title">
       <div class="modal-dialog">
         <header class="modal-header">
@@ -374,6 +439,9 @@ if (!headers_sent()) {
       </div>
     </div>
 
+    <!-- ==================================================================
+         MODAL 2: INTERCAMBIADOR DE PLATOS (TODOS LOS COMPATIBLES SIN REPETICIÓN)
+         ================================================================== -->
     <div class="modal-backdrop" id="alternatives-modal" role="dialog" aria-modal="true" aria-labelledby="alternatives-modal-title">
       <div class="modal-dialog is-wide">
         <header class="modal-header">
@@ -386,6 +454,7 @@ if (!headers_sent()) {
           </button>
         </header>
         <div class="modal-body">
+          <!-- Controles de ordenación y búsqueda dentro de las alternativas -->
           <div class="sort-bar" style="margin-bottom: 0;">
             <div class="sort-options-group">
               <span class="slot-meta-line" style="margin-right: 0.3rem;"><strong>Ordenar por:</strong></span>
@@ -408,6 +477,9 @@ if (!headers_sent()) {
       </div>
     </div>
 
+    <!-- ==================================================================
+         MODAL 3: MODO COCINA (PANTALLA COMPLETA + TEMPORIZADORES)
+         ================================================================== -->
     <div class="modal-backdrop" id="cooking-mode-modal" role="dialog" aria-modal="true" aria-labelledby="cooking-modal-title">
       <div class="modal-dialog">
         <header class="modal-header">
@@ -420,6 +492,9 @@ if (!headers_sent()) {
       </div>
     </div>
 
+    <!-- ==================================================================
+         MODAL 4: GUARDAR Y RECUPERAR MENÚS SEMANALES EN MYSQL
+         ================================================================== -->
     <div class="modal-backdrop" id="saved-menus-modal" role="dialog" aria-modal="true" aria-labelledby="saved-menus-modal-title">
       <div class="modal-dialog">
         <header class="modal-header">
@@ -459,6 +534,9 @@ if (!headers_sent()) {
       </div>
     </div>
 
+    <!-- ==================================================================
+         MODAL 5: CONFIGURADOR DE DÍAS (LEGUMBRES, ARROZ CUBANA, PESCADO) Y GUSTOS
+         ================================================================== -->
     <div class="modal-backdrop" id="preferences-modal" role="dialog" aria-modal="true" aria-labelledby="preferences-modal-title">
       <div class="modal-dialog is-wide">
         <header class="modal-header">
@@ -474,6 +552,9 @@ if (!headers_sent()) {
       </div>
     </div>
 
+    <!-- ==================================================================
+         MODAL 6: GENERADOR Y VISTA PREVIA DE PDF (FOLIO APAISADO NEVERA / RECETARIO)
+         ================================================================== -->
     <div class="modal-backdrop" id="pdf-preview-modal" role="dialog" aria-modal="true" aria-labelledby="pdf-modal-title">
       <div class="modal-dialog is-wide" style="max-width: 1120px;">
         <header class="modal-header">
@@ -497,6 +578,9 @@ if (!headers_sent()) {
       </div>
     </div>
 
+    <!-- ==================================================================
+         MODAL 7: CENTRO DE BACKUPS (EXPORTAR/IMPORTAR JSON) Y FAVORITOS
+         ================================================================== -->
     <div class="modal-backdrop" id="backup-modal" role="dialog" aria-modal="true" aria-labelledby="backup-modal-title">
       <div class="modal-dialog is-wide">
         <header class="modal-header">
@@ -512,6 +596,9 @@ if (!headers_sent()) {
       </div>
     </div>
 
+    <!-- ==================================================================
+         MODAL 8: CALCULADORA CLÍNICA (MIFFLIN-ST JEOR / IMC) Y MACROS SEMANALES
+         ================================================================== -->
     <div class="modal-backdrop" id="clinical-calculator-modal" role="dialog" aria-modal="true" aria-labelledby="clinical-modal-title">
       <div class="modal-dialog is-wide">
         <header class="modal-header">
@@ -527,6 +614,7 @@ if (!headers_sent()) {
       </div>
     </div>
 
+    <!-- MODAL SELECTOR DE DÍA PARA RECETA DE LA NEVERA -->
     <div class="modal-backdrop" id="fridge-slot-modal" role="dialog" aria-modal="true" aria-labelledby="fridge-slot-modal-title">
       <div class="modal-dialog">
         <header class="modal-header">
@@ -542,6 +630,7 @@ if (!headers_sent()) {
       </div>
     </div>
 
+    <!-- NOTIFICACIÓN TOAST -->
     <div id="app-toast" class="toast-banner" role="status" aria-live="polite"></div>
 
     <script type="module" src="assets/js/app.js"></script>

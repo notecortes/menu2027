@@ -2,7 +2,7 @@
 <html lang="es" data-theme="light">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>MedDiet Pro — Planificador Mediterráneo Hipocalórico (200 Recetas)</title>
     <meta name="description" content="Aplicación web profesional (LAMP + Vanilla JS ES6+) con 200 recetas mediterráneas españolas hipocalóricas verificadas, personalización de días, generador de PDF apaisado para nevera y recetario paso a paso, favoritos y copias de seguridad." />
     <meta property="og:title" content="MedDiet Pro — Planificador Mediterráneo Hipocalórico (200 Recetas)" />
@@ -10,6 +10,7 @@
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#3A5F32" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%233A5F32'/%3E%3Cpath d='M18 44c2-14 12-24 28-26-2 16-12 26-28 26z' fill='%23EBF1E8'/%3E%3Cpath d='M18 44c8-6 16-14 24-22' stroke='%233A5F32' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -43,6 +44,9 @@
         </nav>
 
         <div class="header-actions">
+          <button type="button" class="btn-secondary" id="sync-devices-btn" title="Sincronizar menú semanal y menús guardados entre móvil, tablet y ordenador" aria-label="Sincronizar entre dispositivos">
+            🔄 Sincronizar
+          </button>
           <button type="button" class="btn-secondary" id="theme-toggle-btn" aria-label="Cambiar a modo oscuro">
             Modo Oscuro
           </button>
@@ -85,6 +89,18 @@
           <button type="button" class="btn-secondary" id="regenerate-week-btn">
             Generar Nueva Semana
           </button>
+
+          <!-- Buscador rápido global de recetas por nombre -->
+          <div class="quick-name-search-wrap" role="search" aria-label="Buscar recetas por nombre">
+            <label for="global-recipe-name-search" class="sr-only-label">Buscar receta por nombre</label>
+            <input
+              type="search"
+              id="global-recipe-name-search"
+              class="search-input quick-name-search-input"
+              placeholder="🔍 Buscar receta por nombre (ej. salmón, pisto...)"
+              autocomplete="off"
+            />
+          </div>
         </div>
       </section>
 
@@ -176,12 +192,13 @@
 
           <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
             <span class="slot-meta-line tabular-nums" id="catalog-count-label">200 recetas verificadas</span>
-            <label for="catalog-search-input" class="slot-meta-line" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0);">Buscar receta</label>
+            <label for="catalog-search-input" class="sr-only-label">Buscar receta por nombre</label>
             <input
               type="search"
               id="catalog-search-input"
               class="search-input"
-              placeholder="Buscar lentejas, merluza, pisto, pavo, gazpacho..."
+              placeholder="🔍 Buscar por nombre (ej. merluza gallega, salmorejo, chilindrón...)"
+              autocomplete="off"
             />
           </div>
         </div>
@@ -244,6 +261,22 @@
               <button type="button" class="btn-secondary" id="fridge-add-input-btn">
                 + Añadir a mi nevera
               </button>
+            </div>
+          </div>
+
+          <div style="margin-top: 0.9rem;">
+            <label for="fridge-recipe-name-input" class="fridge-group-title" style="display: block;">
+              3. O busca / filtra directamente una receta por su nombre:
+            </label>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+              <input
+                type="search"
+                id="fridge-recipe-name-input"
+                class="search-input"
+                style="flex: 1;"
+                placeholder="🔍 Escribe el nombre de un plato (ej. tortilla, lentejas, merluza, gazpacho...)"
+                autocomplete="off"
+              />
             </div>
           </div>
 

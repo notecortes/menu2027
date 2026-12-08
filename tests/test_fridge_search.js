@@ -20,6 +20,8 @@ import {
   getCompatibleIngredientSwaps,
   resolveAdaptedRecipe,
   calculateWeeklyAdherence,
+  normalizeSearchText,
+  searchRecipesByName,
   searchRecipesByFridgeIngredients,
   verifyZeroForbiddenIngredients
 } from '../assets/js/engine.js';
@@ -299,6 +301,59 @@ assertEquals(recipeImgById.get(186), 'assets/img/paella_huerta_pollo.jpg', 'Arro
 assertEquals(recipeImgById.get(191), 'assets/img/arroz_caldoso_huerta.jpg', 'Arròs amb bledes (ID 191) usa foto de arroz caldoso valenciano');
 assertEquals(recipeImgById.get(37), 'assets/img/crema_calabaza.jpg', 'Crema suave de calabaza (ID 37) usa foto de crema naranja con huevo mollet');
 assertEquals(recipeImgById.get(158), 'assets/img/sopa_castellana.jpg', 'Sopa de ajo castellana (ID 158) usa foto de sopa clara sin pan');
+assertEquals(recipeImgById.get(86), 'assets/img/merluza_gallega.jpg', 'Merluza a la gallega (ID 86) usa foto específica de merluza con ajada de pimentón');
+assertEquals(recipeImgById.get(192), 'assets/img/pescado_tomate.jpg', 'Merluza en salsa de tomate (ID 192) usa foto de pescado en salsa roja de tomate');
+assertEquals(recipeImgById.get(103), 'assets/img/pollo_chilindron.jpg', 'Pollo al chilindrón (ID 103) usa foto en cazuela de barro con pimientos');
+assertEquals(recipeImgById.get(108), 'assets/img/hamburguesa_pavo.jpg', 'Hamburguesas caseras de pavo (ID 108) usa foto de hamburguesas de ave sin pan');
+assertEquals(recipeImgById.get(40), 'assets/img/tortilla_francesa.jpg', 'Tortilla francesa (ID 40) usa foto de tortilla plegada con tomate aliñado');
+assertEquals(recipeImgById.get(175), 'assets/img/calabaza_asada.jpg', 'Gajos de calabaza asada (ID 175) usa foto de calabaza al romero con espinacas y requesón');
+assertEquals(recipeImgById.get(152), 'assets/img/champinones_horno.jpg', 'Champiñones grandes al horno (ID 152) usa foto de champiñones rellenos de jamón');
+assertEquals(recipeImgById.get(162), 'assets/img/tomate_berenjena_requeson.jpg', 'Milhojas de berenjena y tomate (ID 162) usa foto con requesón al orégano');
+assertEquals(new Set(RECIPES_DB.map(r => r.image_url)).size, 40, 'Las 40 fotografías gastronómicas distintas están asignadas activamente en el catálogo');
+
+// -----------------------------------------------------------------------------
+// BLOQUE 6: Buscador de Recetas por Nombre, Calidad de Pasos y Estacionalidad
+// -----------------------------------------------------------------------------
+console.log('\n--- TEST BLOQUE 6: Buscador por Nombre, Pasos Detallados y Estacionalidad ---');
+
+assertEquals(normalizeSearchText('Arròs amb Bledes y Salmón!'), 'arros amb bledes y salmon', 'normalizeSearchText elimina tildes, signos y normaliza espacios');
+
+const byNameGallega = searchRecipesByName('merluza gallega');
+assert(byNameGallega.length >= 1 && byNameGallega[0].id === 86, 'Búsqueda por nombre "merluza gallega" sitúa #86 en primera posición');
+
+const byNameAccentless = searchRecipesByName('arros bledes');
+assert(byNameAccentless.length === 1 && byNameAccentless[0].id === 191, 'Búsqueda sin acentos "arros bledes" encuentra "Arròs amb bledes" (#191)');
+
+const byNameSingular = searchRecipesByName('berenjena rellena');
+assert(byNameSingular.some(r => r.id === 39), 'Búsqueda en singular "berenjena rellena" encuentra plural "Berenjenas asadas rellenas..." (#39)');
+
+const byNameFiltered = searchRecipesByName('merluza', { category: 'pescado', season: 'invierno' });
+assert(
+  byNameFiltered.length > 0 && byNameFiltered.every(r => r.category === 'pescado' && r.seasons.includes('invierno')),
+  `Búsqueda por nombre con filtro de categoría y estación ("merluza" en invierno) devuelve ${byNameFiltered.length} platos válidos`
+);
+
+const fridgeByNameOnly = searchRecipesByFridgeIngredients({ recipeNameQuery: 'salmorejo' });
+assert(fridgeByNameOnly.length >= 1 && fridgeByNameOnly[0].recipe.id === 34, 'El módulo Nevera permite buscar directamente por nombre de receta ("salmorejo") sin ingredientes marcados');
+
+const fridgeCombined = searchRecipesByFridgeIngredients({ ingredientIds: [13, 8], recipeNameQuery: 'tortilla' });
+assert(
+  fridgeCombined.length > 0 && fridgeCombined.every(item => normalizeSearchText(item.recipe.name).includes('tortilla')),
+  'El módulo Nevera combina ingredientes seleccionados (calabacín + huevo) con filtro por nombre ("tortilla")'
+);
+
+const shortStepsFound = RECIPES_DB.flatMap(r => r.steps.filter(s => s.instruction.length < 75));
+assertEquals(shortStepsFound.length, 0, 'Los 759 pasos de las 200 recetas tienen instrucciones completas y detalladas (>= 75 caracteres)');
+
+const genericNotesFound = RECIPES_DB.flatMap(r => r.ingredients.filter(i => i.notes === 'Medido en crudo/escurrido'));
+assertEquals(genericNotesFound.length, 0, 'Cero notas genéricas robóticas en los 1.072 ingredientes de las recetas');
+
+const winterAsparagusOrAubergine = RECIPES_DB.filter(r => {
+  const isWinter = r.seasons.split(',').map(s => s.trim()).includes('invierno');
+  if (!isWinter) return false;
+  return r.ingredients.some(i => i.ingredient_id === 22 || i.ingredient_id === 14);
+});
+assertEquals(winterAsparagusOrAubergine.length, 0, 'Cero recetas de invierno utilizan espárragos trigueros frescos o berenjena fuera de temporada');
 
 // -----------------------------------------------------------------------------
 // RESUMEN FINAL
