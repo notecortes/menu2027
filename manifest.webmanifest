@@ -1,7 +1,7 @@
 {
   "name": "MedDiet Pro — Planificador Clínico Mediterráneo Español",
   "short_name": "MedDiet Pro",
-  "description": "Planificador semanal de 200 menús mediterráneos españoles hipocalóricos (1.350-1.600 kcal/día), lista de la compra por pasillos y Batch Cooking dominical.",
+  "description": "Planificador semanal de 400 recetas mediterráneas españolas hipocalóricas (tradicionales y Monsieur Cuisine, 1.350-1.600 kcal/día), lista de la compra por pasillos y Batch Cooking dominical.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

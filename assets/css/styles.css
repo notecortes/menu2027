@@ -313,7 +313,7 @@ a:focus-visible {
 @media (min-width: 1080px) {
   .hero-workspace-bar {
     flex-direction: row;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
   }
 }
@@ -326,7 +326,7 @@ a:focus-visible {
   line-height: 1.15;
   text-wrap: balance;
   color: var(--text-primary);
-  margin-bottom: 0.4rem;
+  margin-bottom: 0;
 }
 
 .workspace-kicker {
@@ -2051,3 +2051,252 @@ a:focus-visible {
   }
 }
 
+/* ==========================================================================
+   11. PANEL DE SELECCIÓN RÁPIDA DE DÍAS (LEGUMBRES / CARNE / PESCADO),
+       FILTROS RÁPIDOS (≤15 MIN / SIN HORNO / TÁPER) Y SINCRONIZACIÓN QR
+   ========================================================================== */
+.pregen-selector-panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 0.9rem 1.15rem;
+  margin-bottom: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.pregen-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.pregen-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.pregen-groups-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.65rem;
+}
+
+@media (min-width: 980px) {
+  .pregen-groups-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.pregen-group-box {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.pregen-group-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.pregen-mini-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.pregen-day-btn {
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.73rem;
+  font-weight: 600;
+  padding: 0.26rem 0.48rem;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.pregen-day-btn:hover {
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+}
+
+.pregen-day-btn.is-selected {
+  background-color: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .pregen-day-btn.is-selected {
+  color: #0D140E;
+}
+
+.pregen-quick-filters-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.quick-filter-chip.is-active {
+  background-color: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .quick-filter-chip.is-active {
+  color: #0D140E;
+}
+
+.shopping-completed-notice {
+  background-color: var(--accent-primary-soft);
+  border: 1px solid var(--accent-primary);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem 1rem;
+  margin-bottom: 1.1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+}
+
+.family-qr-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+}
+
+@media (min-width: 720px) {
+  .family-qr-grid {
+    grid-template-columns: 260px 1fr;
+    align-items: start;
+  }
+}
+
+.family-qr-box {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 1.1rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.family-short-code-badge {
+  font-family: var(--font-mono);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent-primary);
+  background-color: var(--bg-surface);
+  border: 1px dashed var(--accent-primary);
+  border-radius: var(--radius-sm);
+  padding: 0.4rem 0.85rem;
+}
+
+/* ==========================================================================
+   12. MODO MONSIEUR CUISINE (SELECTOR DE 3 MODOS Y DISTINTIVOS DE ROBOT)
+   ========================================================================== */
+.robot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #164E63;
+  background-color: #E0F2FE;
+  border: 1px solid #7DD3FC;
+  border-radius: 4px;
+  padding: 0.16rem 0.42rem;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+[data-theme="dark"] .robot-badge {
+  color: #BAE6FD;
+  background-color: rgba(14, 116, 144, 0.32);
+  border-color: rgba(125, 211, 252, 0.45);
+}
+
+.robot-badge-overlay {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  z-index: 3;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+}
+
+.pregen-robot-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.55rem 0.8rem;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+}
+
+.robot-mode-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.robot-mode-chip.is-active {
+  background-color: #0E7490;
+  border-color: #0E7490;
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .robot-mode-chip.is-active {
+  background-color: #38BDF8;
+  border-color: #38BDF8;
+  color: #082F49;
+}
+
+.mc-steps-callout {
+  background-color: #F0F9FF;
+  border: 1px solid #7DD3FC;
+  border-left: 3px solid #0284C7;
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.8rem;
+  color: #0C4A6E;
+  line-height: 1.45;
+}
+
+[data-theme="dark"] .mc-steps-callout {
+  background-color: rgba(14, 116, 144, 0.22);
+  border-color: rgba(125, 211, 252, 0.38);
+  border-left-color: #38BDF8;
+  color: #E0F2FE;
+}

@@ -28,8 +28,15 @@ import {
   generateBatchCookingPlan,
   normalizeSearchText,
   searchRecipesByName,
-  searchRecipesByFridgeIngredients
+  searchRecipesByFridgeIngredients,
+  matchesQuickFilters,
+  matchesRobotMode,
+  resolveCubanaRecipeId,
+  encodeFamilySyncPayload,
+  decodeFamilySyncPayload,
+  generateFamilyShortCode
 } from './engine.js';
+import { generateQrCodeSvg } from './qr_svg.js';
 
 const STORAGE_KEYS = {
   THEME: 'meddiet_theme_v1',
@@ -47,7 +54,8 @@ const STORAGE_KEYS = {
   COMPLETED_SLOTS: 'meddiet_completed_slots_v1',
   INGREDIENT_OVERRIDES: 'meddiet_ingredient_overrides_v1',
   BATCH_LEFTOVERS: 'meddiet_batch_leftovers_v1',
-  PENDING_SYNC: 'meddiet_pending_offline_sync_v1'
+  PENDING_SYNC: 'meddiet_pending_offline_sync_v1',
+  FAMILY_CODE: 'meddiet_family_code_v1'
 };
 
 // Ingredientes básicos de despensa que suelen tenerse en casa
@@ -60,10 +68,12 @@ const state = {
   diners: Math.max(1, Math.min(12, parseInt(localStorage.getItem(STORAGE_KEYS.DINERS) || '2', 10))),
   selectedMobileDay: 'lunes',
   catalogCategoryFilter: 'all',
+  catalogRobotMode: 'mixed',
   catalogSeasonOnly: false,
   catalogSortBy: 'recommended',
   catalogSearchQuery: '',
   alternativesSortBy: 'recommended',
+  alternativesRobotMode: null,
   alternativesSearchQuery: '',
   activeAlternativeSlot: null, // { day, mealType }
   preferences: loadStoredPreferences(),
@@ -71,6 +81,8 @@ const state = {
   lockedSlots: loadStoredLockedSlots(),
   customShoppingItems: loadStoredCustomShopping(),
   hidePantryBasics: false,
+  showCompletedInShoppingList: false,
+  familySyncCode: localStorage.getItem(STORAGE_KEYS.FAMILY_CODE) || '',
   clinicalProfile: loadStoredClinicalProfile(),
   completedSlots: loadStoredObject(STORAGE_KEYS.COMPLETED_SLOTS),
   ingredientOverrides: loadStoredObject(STORAGE_KEYS.INGREDIENT_OVERRIDES),
@@ -79,6 +91,7 @@ const state = {
   fridgeIgnorePantry: true,
   fridgeMealSlotFilter: 'all',
   fridgeSeasonFilter: 'all',
+  fridgeRobotFilter: 'mixed',
   fridgeRecipeNameQuery: '',
   slottingFridgeRecipeId: null,
   planMap: null,
@@ -110,9 +123,14 @@ function loadStoredPreferences() {
         return {
           arroz_cubana_day: parsed.arroz_cubana_day || 'viernes',
           legume_days: Array.isArray(parsed.legume_days) ? parsed.legume_days : ['martes', 'jueves'],
+          meat_days: Array.isArray(parsed.meat_days) ? parsed.meat_days : ['lunes', 'miercoles', 'sabado'],
           fish_nights: Array.isArray(parsed.fish_nights) ? parsed.fish_nights : ['martes', 'jueves'],
           wanted_keywords: typeof parsed.wanted_keywords === 'string' ? parsed.wanted_keywords : '',
-          excluded_keywords: typeof parsed.excluded_keywords === 'string' ? parsed.excluded_keywords : ''
+          excluded_keywords: typeof parsed.excluded_keywords === 'string' ? parsed.excluded_keywords : '',
+          filter_fast_15: Boolean(parsed.filter_fast_15),
+          filter_no_oven: Boolean(parsed.filter_no_oven),
+          filter_work_tupper: Boolean(parsed.filter_work_tupper),
+          robot_mode: ['mixed', 'robot_only', 'no_robot'].includes(parsed.robot_mode) ? parsed.robot_mode : 'mixed'
         };
       }
     }
@@ -132,7 +150,7 @@ function loadStoredFavorites() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        return parsed.map(Number).filter(n => n >= 1 && n <= 200);
+        return parsed.map(Number).filter(n => n >= 1 && n <= 400);
       }
     }
   } catch (_) {
@@ -177,21 +195,28 @@ function loadStoredPlan(prefs) {
       if (parsed && parsed.lunes && parsed.viernes) {
         const arrozDay = prefs?.arroz_cubana_day ?? 'viernes';
         if (arrozDay !== 'ninguno' && DAYS_ORDER.includes(arrozDay)) {
-          parsed[arrozDay].comida = 1;
+          parsed[arrozDay].comida = resolveCubanaRecipeId(prefs, parsed[arrozDay].comida);
         }
-        return parsed;
+        // Si el plan guardado tenía alguna colisión de proteínas consecutivas antigua, lo corregimos automáticamente
+        const checkEval = evaluateWeeklyPlan(parsed, prefs);
+        if (checkEval.compliance.consecutive_protein_ok) {
+          return parsed;
+        }
       }
     }
   } catch (_) {
     // fallback
   }
-  return structuredClone(DEFAULT_WEEKLY_PLAN);
+  return generateSeasonalWeeklyPlan(
+    localStorage.getItem(STORAGE_KEYS.SEASON) || 'primavera',
+    prefs || DEFAULT_USER_PREFERENCES
+  );
 }
 
 function savePlanToStorage() {
   const arrozDay = state.preferences.arroz_cubana_day;
   if (arrozDay !== 'ninguno' && DAYS_ORDER.includes(arrozDay)) {
-    state.planMap[arrozDay].comida = 1;
+    state.planMap[arrozDay].comida = resolveCubanaRecipeId(state.preferences, state.planMap[arrozDay].comida);
   }
   localStorage.setItem(STORAGE_KEYS.PLAN, JSON.stringify(state.planMap));
 }
@@ -382,7 +407,8 @@ function clearLeftoverLinksForSlot(day, mealType) {
 }
 
 /**
- * Alterna el registro de plato cumplido/cocinado hoy y actualiza métricas de adherencia.
+ * Alterna el registro de plato cumplido/cocinado hoy, descuenta automáticamente sus
+ * ingredientes de la Lista de la Compra y actualiza métricas de adherencia.
  *
  * @param {string} day - Día de la semana
  * @param {string} mealType - 'comida' o 'cena'
@@ -396,11 +422,13 @@ function toggleCompletedSlot(day, mealType) {
   }
   saveCompletedSlots();
   renderPlannerView();
+  renderShoppingListView();
+  pushFamilySyncToServer();
   const isNowDone = Boolean(state.completedSlots[key]);
   showToast(
     isNowDone
-      ? `✓ Plato de ${DAY_LABELS[day]} (${mealType}) registrado como cumplido.`
-      : `Registro de ${DAY_LABELS[day]} (${mealType}) desmarcado.`
+      ? `✓ Plato de ${DAY_LABELS[day]} (${mealType}) cumplido y descontado de la Lista de la Compra.`
+      : `Plato de ${DAY_LABELS[day]} (${mealType}) desmarcado: sus ingredientes vuelven a la Lista de la Compra.`
   );
 }
 
@@ -411,17 +439,17 @@ function updateSyncStatusButton() {
   const syncBtn = document.getElementById('sync-devices-btn');
   if (!syncBtn) return;
   const hasPending = localStorage.getItem(STORAGE_KEYS.PENDING_SYNC) === '1';
-  if (state.phpBackendAvailable === true && !hasPending) {
+  if (state.familySyncCode) {
     syncBtn.classList.add('is-synced');
-    syncBtn.textContent = '🔄 Sincronizado';
-    syncBtn.title = 'Conectado con la base de datos del servidor (móvil, tablet y PC sincronizados)';
-  } else if (hasPending) {
-    syncBtn.classList.remove('is-synced');
-    syncBtn.textContent = '🔄 Pendiente sync';
-    syncBtn.title = 'Hay cambios locales pendientes de enviar al servidor. Pulsa para reintentar.';
+    syncBtn.textContent = `📲 QR: ${state.familySyncCode}`;
+    syncBtn.title = `Código familiar activo (${state.familySyncCode}). Pulsa para ver el QR o compartir enlace.`;
+  } else if (state.phpBackendAvailable === true && !hasPending) {
+    syncBtn.classList.add('is-synced');
+    syncBtn.textContent = '📲 QR Familiar / Sync';
+    syncBtn.title = 'Compartir menú y lista de la compra mediante Código QR familiar o enlace corto sin registro';
   } else {
     syncBtn.classList.remove('is-synced');
-    syncBtn.textContent = '🔄 Sincronizar';
+    syncBtn.textContent = '📲 QR Familiar / Sync';
   }
 }
 
@@ -711,6 +739,7 @@ function renderPlannerView() {
   const { days, compliance } = evaluation;
   const adherence = calculateWeeklyAdherence(evaluation, state.completedSlots, state.clinicalProfile);
   const prefs = state.preferences;
+  const meatDaysList = Array.isArray(prefs.meat_days) ? prefs.meat_days : ['lunes', 'miercoles', 'sabado'];
 
   // Actualizar barra de resumen de preferencias
   const prefSummaryEl = document.getElementById('active-preferences-summary');
@@ -721,9 +750,18 @@ function renderPlannerView() {
     const legTxt = prefs.legume_days.length
       ? prefs.legume_days.map(d => DAY_LABELS[d]).join(', ')
       : 'Ninguno';
+    const meatTxt = meatDaysList.length
+      ? meatDaysList.map(d => DAY_LABELS[d]).join(', ')
+      : 'Libre';
     const fishTxt = prefs.fish_nights.length
       ? prefs.fish_nights.map(d => DAY_LABELS[d]).join(', ')
       : 'Ninguno';
+    const quickActive = [
+      prefs.filter_fast_15 ? '⚡ ≤15 min' : '',
+      prefs.filter_no_oven ? '❄️ Sin horno' : '',
+      prefs.filter_work_tupper ? '🥡 Táper' : ''
+    ].filter(Boolean);
+    const quickNote = quickActive.length ? ` · Filtros: ${quickActive.join(', ')}` : '';
     const wantedNote = prefs.wanted_keywords.trim()
       ? ` · Priorizando: ${escapeHtml(prefs.wanted_keywords.trim())}`
       : '';
@@ -731,12 +769,121 @@ function renderPlannerView() {
       ? ` · Evitando: ${escapeHtml(prefs.excluded_keywords.trim())}`
       : '';
 
+    const robotModeLabelMap = {
+      mixed: '🥘 Mixto (Tradicional + Monsieur Cuisine)',
+      robot_only: '🤖 Solo Monsieur Cuisine',
+      no_robot: '🍳 Sin robot (Tradicional)'
+    };
+    const robotModeTxt = robotModeLabelMap[prefs.robot_mode || 'mixed'] || robotModeLabelMap.mixed;
+
     prefSummaryEl.innerHTML = `
       <strong>Distribución personalizada:</strong>
-      Arroz a la cubana (${arrozTxt}) ·
+      ${robotModeTxt} (${compliance.robot_recipes_count}/14 robot) ·
       Legumbres (${legTxt}) ·
+      Carne magra/Aves (${meatTxt}) ·
       Pescado (${fishTxt}) ·
-      ★ ${state.favorites.length} favoritas${wantedNote}${excludedNote}
+      Arroz cubana (${arrozTxt})${quickNote}${wantedNote}${excludedNote}
+    `;
+  }
+
+  // Renderizar el selector rápido previo a generar semana (Legumbres, Carne y Pescado + Filtros rápidos)
+  const pregenPanelEl = document.getElementById('planner-pregen-panel');
+  if (pregenPanelEl) {
+    const SHORT_DAY = {
+      lunes: 'Lun',
+      martes: 'Mar',
+      miercoles: 'Mié',
+      jueves: 'Jue',
+      viernes: 'Vie',
+      sabado: 'Sáb',
+      domingo: 'Dom'
+    };
+
+    pregenPanelEl.innerHTML = `
+      <div class="pregen-top-row">
+        <div>
+          <span class="pregen-title">🎯 Elige qué días quieres Legumbres, Carne magra y Pescado antes de generar tu semana:</span>
+          <span class="slot-meta-line" style="margin-left: 0.4rem;">(El motor evita repetir la misma proteína en cena y comida del día siguiente)</span>
+        </div>
+        <button type="button" class="btn-primary" id="pregen-apply-generate-btn" style="padding: 0.42rem 0.85rem; font-size: 0.8rem;">
+          ✨ Generar Semana Equilibrada Ahora
+        </button>
+      </div>
+
+      <div class="pregen-groups-grid">
+        <div class="pregen-group-box">
+          <div class="pregen-group-label">
+            <span>🫘 Días de Legumbres (Comida)</span>
+            <span class="slot-meta-line tabular-nums">${prefs.legume_days.length} días</span>
+          </div>
+          <div class="pregen-mini-days">
+            ${DAYS_ORDER.map(d => {
+              const isSel = prefs.legume_days.includes(d);
+              return `<button type="button" class="pregen-day-btn ${isSel ? 'is-selected' : ''}" data-quick-day-legume="${d}" aria-pressed="${isSel}">${SHORT_DAY[d]}</button>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="pregen-group-box">
+          <div class="pregen-group-label">
+            <span>🍗 Días de Carne Magra / Aves</span>
+            <span class="slot-meta-line tabular-nums">${meatDaysList.length} días</span>
+          </div>
+          <div class="pregen-mini-days">
+            ${DAYS_ORDER.map(d => {
+              const isSel = meatDaysList.includes(d);
+              return `<button type="button" class="pregen-day-btn ${isSel ? 'is-selected' : ''}" data-quick-day-meat="${d}" aria-pressed="${isSel}">${SHORT_DAY[d]}</button>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="pregen-group-box">
+          <div class="pregen-group-label">
+            <span>🐟 Días de Pescado (Cena)</span>
+            <span class="slot-meta-line tabular-nums">${prefs.fish_nights.length} noches</span>
+          </div>
+          <div class="pregen-mini-days">
+            ${DAYS_ORDER.map(d => {
+              const isSel = prefs.fish_nights.includes(d);
+              return `<button type="button" class="pregen-day-btn ${isSel ? 'is-selected' : ''}" data-quick-day-fish="${d}" aria-pressed="${isSel}">${SHORT_DAY[d]}</button>`;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="pregen-robot-row">
+        <div class="sort-options-group" aria-label="Modo de robot Monsieur Cuisine para la semana">
+          <span class="slot-meta-line"><strong>🤖 Modo de cocina (Monsieur Cuisine):</strong></span>
+          <div class="robot-mode-segmented">
+            <button type="button" class="sort-chip robot-mode-chip ${(prefs.robot_mode || 'mixed') === 'mixed' ? 'is-active' : ''}" data-planner-robot-mode="mixed" aria-pressed="${(prefs.robot_mode || 'mixed') === 'mixed'}">
+              🥘 Mixto (Tradicional + Robot)
+            </button>
+            <button type="button" class="sort-chip robot-mode-chip ${prefs.robot_mode === 'robot_only' ? 'is-active' : ''}" data-planner-robot-mode="robot_only" aria-pressed="${prefs.robot_mode === 'robot_only'}">
+              🤖 Solo Monsieur Cuisine
+            </button>
+            <button type="button" class="sort-chip robot-mode-chip ${prefs.robot_mode === 'no_robot' ? 'is-active' : ''}" data-planner-robot-mode="no_robot" aria-pressed="${prefs.robot_mode === 'no_robot'}">
+              🍳 Sin robot (Tradicional)
+            </button>
+          </div>
+        </div>
+        <span class="slot-meta-line tabular-nums">En esta semana: <strong>${compliance.robot_recipes_count}/14</strong> con Monsieur Cuisine</span>
+      </div>
+
+      <div class="pregen-quick-filters-row">
+        <div class="sort-options-group">
+          <span class="slot-meta-line"><strong>Filtros rápidos para la semana y el recetario:</strong></span>
+          <button type="button" class="sort-chip quick-filter-chip ${prefs.filter_fast_15 ? 'is-active' : ''}" data-quick-filter="fast_15" aria-pressed="${Boolean(prefs.filter_fast_15)}">
+            ⚡ ≤ 15 min
+          </button>
+          <button type="button" class="sort-chip quick-filter-chip ${prefs.filter_no_oven ? 'is-active' : ''}" data-quick-filter="no_oven" aria-pressed="${Boolean(prefs.filter_no_oven)}">
+            ❄️ Sin encender horno
+          </button>
+          <button type="button" class="sort-chip quick-filter-chip ${prefs.filter_work_tupper ? 'is-active' : ''}" data-quick-filter="work_tupper" aria-pressed="${Boolean(prefs.filter_work_tupper)}">
+            🥡 Táper para llevar al trabajo
+          </button>
+        </div>
+        <span class="slot-meta-line">0% Conejo · 0% Marisco · 0% Bacalao · 0% Rape</span>
+      </div>
     `;
   }
 
@@ -744,37 +891,53 @@ function renderPlannerView() {
   const avgKcalEl = document.getElementById('metric-avg-kcal');
   const legumeEl = document.getElementById('metric-legumes');
   const legumeSubEl = document.getElementById('metric-legumes-sub');
+  const meatEl = document.getElementById('metric-meat');
+  const meatSubEl = document.getElementById('metric-meat-sub');
   const fishEl = document.getElementById('metric-fish');
   const fishSubEl = document.getElementById('metric-fish-sub');
-  const fridayEl = document.getElementById('metric-friday');
-  const fridaySubEl = document.getElementById('metric-friday-sub');
   const exclusionsEl = document.getElementById('metric-exclusions');
+  const exclusionsSubEl = document.getElementById('metric-exclusions-sub');
+  const adherenceEl = document.getElementById('metric-adherence');
+  const adherenceSubEl = document.getElementById('metric-adherence-sub');
 
   if (avgKcalEl) avgKcalEl.textContent = `${compliance.avg_daily_kcal} kcal / día`;
   if (legumeEl) legumeEl.textContent = `${compliance.legume_lunches} de ${prefs.legume_days.length} comidas`;
   if (legumeSubEl) {
     legumeSubEl.textContent = prefs.legume_days.length
-      ? prefs.legume_days.map(d => DAY_LABELS[d]).join(' y ')
-      : 'Configurable por comensal';
+      ? prefs.legume_days.map(d => DAY_LABELS[d]).join(', ')
+      : 'Sin días de legumbre fijados';
+  }
+  if (meatEl) {
+    meatEl.textContent = `${compliance.meat_meals ?? meatDaysList.length} tomas magras`;
+  }
+  if (meatSubEl) {
+    meatSubEl.textContent = meatDaysList.length
+      ? meatDaysList.map(d => DAY_LABELS[d]).join(', ')
+      : 'Pollo, pavo y lomo magro';
   }
   if (fishEl) fishEl.textContent = `${compliance.fish_dinners} de ${prefs.fish_nights.length} cenas`;
   if (fishSubEl) {
     fishSubEl.textContent = prefs.fish_nights.length
-      ? prefs.fish_nights.map(d => DAY_LABELS[d]).join(' y ')
+      ? prefs.fish_nights.map(d => DAY_LABELS[d]).join(', ')
       : 'Pescados permitidos';
   }
-  if (fridayEl) {
-    fridayEl.textContent = prefs.arroz_cubana_day === 'ninguno'
-      ? 'Día libre (sin fijar)'
-      : `${DAY_LABELS[prefs.arroz_cubana_day]} mediodía`;
-  }
-  if (fridaySubEl) {
-    fridaySubEl.textContent = compliance.friday_cubana_locked
-      ? 'Arroz a la cubana ligero activo'
-      : 'Configurable en preferencias';
-  }
   if (exclusionsEl) {
-    exclusionsEl.textContent = `200 Recetas · ${compliance.unique_recipes_count}/14 únicas`;
+    exclusionsEl.textContent = compliance.consecutive_protein_ok
+      ? `0% Conejo · 0 Colisiones`
+      : `0% Conejo · ${compliance.unique_recipes_count}/14 únicas`;
+  }
+  if (exclusionsSubEl) {
+    exclusionsSubEl.textContent = compliance.consecutive_protein_ok
+      ? 'Rotación cena→comida verificada ✓'
+      : 'Sin repetir proteína consecutiva';
+  }
+  if (adherenceEl) {
+    adherenceEl.textContent = `${adherence.completed_count}/14 cumplidos (${adherence.adherence_pct}%)`;
+  }
+  if (adherenceSubEl) {
+    adherenceSubEl.textContent = adherence.completed_count > 0
+      ? `Descontados ${adherence.completed_count} platos de la Compra`
+      : 'Al cumplir se descuenta de Compra';
   }
 
   // Renderizar pestañas de día para móvil
@@ -895,6 +1058,7 @@ function renderMealSlotHTML(day, mealType, recipe) {
               referrerpolicy="no-referrer"
             />
           </button>
+          ${recipe.is_robot === 1 ? `<span class="robot-badge robot-badge-overlay" title="Receta paso a paso para Monsieur Cuisine">🤖 Monsieur Cuisine</span>` : ''}
         </div>
         <button
           type="button"
@@ -1017,6 +1181,7 @@ async function handleQuickSwap(day, mealType) {
 function openAlternativesModal(day, mealType) {
   state.activeAlternativeSlot = { day, mealType };
   state.alternativesSearchQuery = '';
+  state.alternativesRobotMode = state.preferences.robot_mode || 'mixed';
   const searchInput = document.getElementById('alternatives-search-input');
   if (searchInput) searchInput.value = '';
 
@@ -1030,6 +1195,7 @@ function openAlternativesModal(day, mealType) {
 function renderAlternativesModalContent() {
   if (!state.activeAlternativeSlot) return;
   const { day, mealType } = state.activeAlternativeSlot;
+  const activeAltRobotMode = state.alternativesRobotMode || state.preferences.robot_mode || 'mixed';
 
   const compat = getCompatibleAlternatives(
     day,
@@ -1038,7 +1204,9 @@ function renderAlternativesModalContent() {
     state.season,
     state.preferences,
     state.favorites,
-    state.alternativesSortBy
+    state.alternativesSortBy,
+    new Set(state.favorites),
+    { robot_mode: activeAltRobotMode }
   );
 
   const titleEl = document.getElementById('alternatives-modal-title');
@@ -1046,24 +1214,40 @@ function renderAlternativesModalContent() {
   const bodyEl = document.getElementById('alternatives-modal-list');
   if (!bodyEl) return;
 
-  // Actualizar chips de ordenación activos
+  // Actualizar chips de ordenación, modo robot y filtros rápidos activos
   document.querySelectorAll('[data-alt-sort]').forEach(btn => {
     btn.classList.toggle('is-active', btn.getAttribute('data-alt-sort') === state.alternativesSortBy);
   });
+  document.querySelectorAll('[data-alt-robot-mode]').forEach(btn => {
+    const isAct = btn.getAttribute('data-alt-robot-mode') === activeAltRobotMode;
+    btn.classList.toggle('is-active', isAct);
+    btn.setAttribute('aria-pressed', String(isAct));
+  });
+  syncQuickFilterButtonsUI();
 
   const q = state.alternativesSearchQuery.trim();
+  const baseAlts = compat.alternatives.filter(r => matchesQuickFilters(r, state.preferences));
   const filteredAlts = q
-    ? searchRecipesByName(q, { recipes: compat.alternatives, ingredients: INGREDIENTS_DB })
-    : compat.alternatives;
+    ? searchRecipesByName(q, {
+        recipes: baseAlts,
+        ingredients: INGREDIENTS_DB,
+        robotMode: activeAltRobotMode,
+        fast15Only: state.preferences.filter_fast_15,
+        noOvenOnly: state.preferences.filter_no_oven,
+        workTupperOnly: state.preferences.filter_work_tupper
+      })
+    : (baseAlts.length > 0 ? baseAlts : compat.alternatives);
 
   const catExplain =
     compat.required_category === 'arroz_fijo'
-      ? `Este hueco corresponde al día elegido para el Arroz a la cubana (${DAY_LABELS[day]}). También puedes elegir cualquiera de los ${filteredAlts.length} platos no repetidos o cambiar el día del Arroz en Configurar Días.`
+      ? `Este hueco corresponde al día elegido para el Arroz a la cubana (${DAY_LABELS[day]}). Puedes elegir entre la versión tradicional y la versión Monsieur Cuisine o cambiar el día en Configurar Días.`
       : compat.required_category === 'legumbre'
-        ? `Mostrando los ${filteredAlts.length} platos de Legumbres disponibles que NO están repetidos en tu semana.`
+        ? `Mostrando los ${filteredAlts.length} platos de Legumbres disponibles que NO están repetidos ni chocan con la toma contigua.`
         : compat.required_category === 'pescado'
-          ? `Mostrando los ${filteredAlts.length} Pescados permitidos (0% marisco, bacalao ni rape) no repetidos en tu semana.`
-          : `Mostrando los ${filteredAlts.length} platos compatibles de Aves/Carnes magras y Huerta/Huevos que NO están repetidos en tu semana.`;
+          ? `Mostrando los ${filteredAlts.length} Pescados permitidos (0% marisco, bacalao ni rape) sin colisión de proteína consecutiva.`
+          : compat.required_category === 'ave_carne_magra'
+            ? `Día seleccionado para Carne Magra / Aves (pollo, pavo o lomo magro; 0% conejo) evitando repetir la proteína de la toma anterior o siguiente.`
+            : `Mostrando los ${filteredAlts.length} platos compatibles que NO están repetidos en tu semana ni repiten proteína consecutiva.`;
 
   if (titleEl) {
     titleEl.textContent = `Opciones para el ${DAY_LABELS[day]} (${mealType === 'comida' ? 'Comida' : 'Cena'}) — ${filteredAlts.length} platos disponibles`;
@@ -1075,7 +1259,7 @@ function renderAlternativesModalContent() {
   if (filteredAlts.length === 0) {
     bodyEl.innerHTML = `
       <div class="aisle-block" style="padding: 1.5rem; text-align: center;">
-        <p class="slot-meta-line">No hay platos que coincidan con la búsqueda "${escapeHtml(q)}".</p>
+        <p class="slot-meta-line">No hay platos que coincidan con el filtro seleccionado${q ? ` ("${escapeHtml(q)}")` : ''}.</p>
       </div>
     `;
     return;
@@ -1087,6 +1271,11 @@ function renderAlternativesModalContent() {
         const isCurrent = r.id === compat.current_recipe_id;
         const isFav = isFavoriteRecipe(r.id);
         const seasonTag = r.matches_season ? `Ideal en ${capitalize(state.season)}` : 'Todo el año';
+        const quickTags = [
+          r.is_fast_15 ? '⚡ ≤15m' : '',
+          r.is_no_oven ? '❄️ Sin horno' : '',
+          r.is_work_tupper ? '🥡 Táper' : ''
+        ].filter(Boolean).join(' · ');
         return `
           <article class="recipe-card">
             <div class="recipe-card-media" style="position: relative;">
@@ -1100,13 +1289,14 @@ function renderAlternativesModalContent() {
                 ${isFav ? '★' : '☆'}
               </button>
               <img src="${resolveImagePath(r.image_url)}" alt="${escapeHtml(r.name)}" loading="lazy" referrerpolicy="no-referrer" />
+              ${r.is_robot === 1 ? `<span class="robot-badge robot-badge-overlay">🤖 Monsieur Cuisine</span>` : ''}
             </div>
             <div class="recipe-card-body">
               <p class="recipe-card-kicker tabular-nums">
                 ★ ${r.rating || 4.8} · ${r.difficulty || 'Fácil'} · ${r.prep_minutes} min · ${r.kcal} kcal
               </p>
               <h3 class="recipe-card-title">${escapeHtml(r.name)}</h3>
-              <p class="slot-meta-line">${CATEGORY_LABELS[r.category]} · ${seasonTag}</p>
+              <p class="slot-meta-line">${CATEGORY_LABELS[r.category]} · ${seasonTag}${quickTags ? ` · ${quickTags}` : ''}</p>
               <p class="recipe-card-tip">${escapeHtml(r.chef_tip)}</p>
             </div>
             <div class="recipe-card-footer">
@@ -1131,11 +1321,12 @@ function renderAlternativesModalContent() {
 
 async function applyAlternativeSelection(day, mealType, recipeId) {
   const numericId = Number(recipeId);
-  // Si el usuario reemplaza el plato del día que tenía asignado el Arroz a la cubana por otro plato distinto de 1, actualizamos la preferencia automáticamente
+  // Si el usuario reemplaza el plato del día que tenía asignado el Arroz a la cubana por otro plato distinto de 1 o 201, actualizamos la preferencia automáticamente
   if (
     state.preferences.arroz_cubana_day === day &&
     mealType === 'comida' &&
-    numericId !== 1
+    numericId !== 1 &&
+    numericId !== 201
   ) {
     state.preferences.arroz_cubana_day = 'ninguno';
     savePreferencesToStorage();
@@ -1182,11 +1373,96 @@ function renderPreferencesModalBody() {
   if (!bodyEl || !state.draftPrefs) return;
 
   const draft = state.draftPrefs;
+  if (!Array.isArray(draft.meat_days)) {
+    draft.meat_days = ['lunes', 'miercoles', 'sabado'];
+  }
   const arrozOptions = [...DAYS_ORDER, 'ninguno'];
+  const draftRobotMode = draft.robot_mode || 'mixed';
 
   bodyEl.innerHTML = `
     <div class="pref-section">
-      <h3 class="pref-section-title">1. Día para el "Arroz blanco a la cubana (versión ligera)" (Mediodía)</h3>
+      <h3 class="pref-section-title">0. Modo de Robot de Cocina (Monsieur Cuisine)</h3>
+      <p class="pref-section-desc">
+        Elige si quieres generar tu semana combinando recetas tradicionales y de Monsieur Cuisine, solo con Monsieur Cuisine (200 recetas españolas verificadas) o sin robot.
+      </p>
+      <div class="day-chips-row">
+        <button type="button" class="day-chip-btn ${draftRobotMode === 'mixed' ? 'is-selected' : ''}" data-pref-robot-mode="mixed">
+          🥘 Mixto (Tradicional + Monsieur Cuisine) ${draftRobotMode === 'mixed' ? '✓' : ''}
+        </button>
+        <button type="button" class="day-chip-btn ${draftRobotMode === 'robot_only' ? 'is-selected' : ''}" data-pref-robot-mode="robot_only">
+          🤖 Solo Monsieur Cuisine ${draftRobotMode === 'robot_only' ? '✓' : ''}
+        </button>
+        <button type="button" class="day-chip-btn ${draftRobotMode === 'no_robot' ? 'is-selected' : ''}" data-pref-robot-mode="no_robot">
+          🍳 Sin robot (Tradicional) ${draftRobotMode === 'no_robot' ? '✓' : ''}
+        </button>
+      </div>
+    </div>
+
+    <div class="pref-section">
+      <h3 class="pref-section-title">1. Días de Legumbres para Comer (Mediodía) — Seleccionados: ${draft.legume_days.length}</h3>
+      <p class="pref-section-desc">
+        Elige qué días quieres comer platos de cuchara o ensaladas de legumbres españolas (recomendado: 2 o 3 días por semana).
+      </p>
+      <div class="day-chips-row">
+        ${DAYS_ORDER.map(d => {
+          const isSel = draft.legume_days.includes(d);
+          return `
+            <button
+              type="button"
+              class="day-chip-btn ${isSel ? 'is-selected' : ''}"
+              data-pref-legume-day="${d}"
+            >
+              ${DAY_LABELS[d]} ${isSel ? '✓' : ''}
+            </button>
+          `;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="pref-section">
+      <h3 class="pref-section-title">2. Días de Carne Magra / Aves (Pollo, Pavo y Lomo Magro · 0% Conejo) — Seleccionados: ${draft.meat_days.length}</h3>
+      <p class="pref-section-desc">
+        Elige qué días quieres priorizar carnes blancas o magras españolas. El planificador comprobará automáticamente que nunca cenes una proteína (ej. pechuga de pollo) y la comas al día siguiente.
+      </p>
+      <div class="day-chips-row">
+        ${DAYS_ORDER.map(d => {
+          const isSel = draft.meat_days.includes(d);
+          return `
+            <button
+              type="button"
+              class="day-chip-btn ${isSel ? 'is-selected' : ''}"
+              data-pref-meat-day="${d}"
+            >
+              ${DAY_LABELS[d]} ${isSel ? '✓' : ''}
+            </button>
+          `;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="pref-section">
+      <h3 class="pref-section-title">3. Días / Noches de Pescado Permitido — Seleccionados: ${draft.fish_nights.length}</h3>
+      <p class="pref-section-desc">
+        Elige qué días quieres cenar pescado blanco o azul de temporada española (0% marisco, 0% bacalao, 0% rape).
+      </p>
+      <div class="day-chips-row">
+        ${DAYS_ORDER.map(d => {
+          const isSel = draft.fish_nights.includes(d);
+          return `
+            <button
+              type="button"
+              class="day-chip-btn ${isSel ? 'is-selected' : ''}"
+              data-pref-fish-night="${d}"
+            >
+              ${DAY_LABELS[d]} ${isSel ? '✓' : ''}
+            </button>
+          `;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="pref-section">
+      <h3 class="pref-section-title">4. Día para el "Arroz blanco a la cubana (versión ligera)" (Mediodía)</h3>
       <p class="pref-section-desc">
         Por tradición se coloca el Viernes al mediodía, pero puedes moverlo al día de la semana que prefieras o dejarlo libre.
       </p>
@@ -1208,50 +1484,38 @@ function renderPreferencesModalBody() {
     </div>
 
     <div class="pref-section">
-      <h3 class="pref-section-title">2. Días de Legumbres para Comer (Mediodía) — Seleccionados: ${draft.legume_days.length}</h3>
+      <h3 class="pref-section-title">5. Filtros Rápidos por Tiempo Máximo y Utensilios</h3>
       <p class="pref-section-desc">
-        Haz clic en los días en que quieres comer legumbres (recomendado: 2 días por semana, ej. Martes y Jueves, o Lunes y Miércoles).
+        Activa cualquiera de estos filtros para que al generar la semana (y en el Recetario) se prioricen recetas rápidas, sin horno o ideales para llevar en táper al trabajo.
       </p>
       <div class="day-chips-row">
-        ${DAYS_ORDER.map(d => {
-          const isSel = draft.legume_days.includes(d);
-          return `
-            <button
-              type="button"
-              class="day-chip-btn ${isSel ? 'is-selected' : ''}"
-              data-pref-legume-day="${d}"
-            >
-              ${DAY_LABELS[d]} ${isSel ? '✓' : ''}
-            </button>
-          `;
-        }).join('')}
-      </div>
-    </div>
-
-    <div class="pref-section">
-      <h3 class="pref-section-title">3. Noches de Pescado Permitido para Cenar — Seleccionadas: ${draft.fish_nights.length}</h3>
-      <p class="pref-section-desc">
-        Elige qué noches quieres cenar pescado blanco o azul permitido (0% marisco, 0% bacalao, 0% rape).
-      </p>
-      <div class="day-chips-row">
-        ${DAYS_ORDER.map(d => {
-          const isSel = draft.fish_nights.includes(d);
-          return `
-            <button
-              type="button"
-              class="day-chip-btn ${isSel ? 'is-selected' : ''}"
-              data-pref-fish-night="${d}"
-            >
-              ${DAY_LABELS[d]} ${isSel ? '✓' : ''}
-            </button>
-          `;
-        }).join('')}
+        <button
+          type="button"
+          class="day-chip-btn ${draft.filter_fast_15 ? 'is-selected' : ''}"
+          data-pref-toggle-quick="filter_fast_15"
+        >
+          ⚡ ≤ 15 min ${draft.filter_fast_15 ? '✓' : ''}
+        </button>
+        <button
+          type="button"
+          class="day-chip-btn ${draft.filter_no_oven ? 'is-selected' : ''}"
+          data-pref-toggle-quick="filter_no_oven"
+        >
+          ❄️ Sin encender horno ${draft.filter_no_oven ? '✓' : ''}
+        </button>
+        <button
+          type="button"
+          class="day-chip-btn ${draft.filter_work_tupper ? 'is-selected' : ''}"
+          data-pref-toggle-quick="filter_work_tupper"
+        >
+          🥡 Táper para llevar al trabajo ${draft.filter_work_tupper ? '✓' : ''}
+        </button>
       </div>
     </div>
 
     <div class="pref-input-grid">
       <div class="pref-section">
-        <label for="pref-wanted-input" class="pref-section-title">4. Cosas que SÍ quieres priorizar en la semana</label>
+        <label for="pref-wanted-input" class="pref-section-title">6. Ingredientes o platos que SÍ quieres priorizar</label>
         <p class="pref-section-desc">Separa por comas ingredientes o platos que te apetezcan (ej. gazpacho, salmón, garbanzos, tortilla).</p>
         <textarea
           id="pref-wanted-input"
@@ -1261,26 +1525,26 @@ function renderPreferencesModalBody() {
       </div>
 
       <div class="pref-section">
-        <label for="pref-excluded-input" class="pref-section-title">5. Cosas que NO quieres ver esta semana</label>
-        <p class="pref-section-desc">Además de marisco, bacalao y rape (siempre excluidos), indica ingredientes a evitar esta semana (ej. conejo, brócoli, atún).</p>
+        <label for="pref-excluded-input" class="pref-section-title">7. Ingredientes que NO quieres ver esta semana</label>
+        <p class="pref-section-desc">El conejo, marisco, bacalao y rape ya están 100% excluidos del catálogo. Añade aquí cualquier otro ingrediente que prefieras evitar.</p>
         <textarea
           id="pref-excluded-input"
           class="pref-textarea"
-          placeholder="Ej. conejo, alcachofa, sardinas..."
+          placeholder="Ej. alcachofa, sardinas, berenjena..."
         >${escapeHtml(draft.excluded_keywords)}</textarea>
       </div>
     </div>
 
     <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; padding-top: 0.5rem;">
       <button type="button" class="btn-ghost" id="reset-default-prefs-btn">
-        Restaurar distribución clásica (Viernes Arroz · Mar/Jue Legumbres y Pescado)
+        Restaurar distribución clásica (Mar/Jue Legumbres y Pescado · Lun/Mié/Sáb Carne magra)
       </button>
       <div style="display: flex; flex-wrap: wrap; gap: 0.65rem;">
         <button type="button" class="btn-secondary" id="save-prefs-only-btn">
           Guardar Preferencias
         </button>
         <button type="button" class="btn-primary" id="save-prefs-and-regenerate-btn">
-          Aplicar y Generar Semana a Medida
+          Aplicar y Generar Semana Equilibrada
         </button>
       </div>
     </div>
@@ -1310,6 +1574,15 @@ async function applyPreferences(shouldRegenerateWeek) {
   savePreferencesToStorage();
 
   if (shouldRegenerateWeek) {
+    // Limpiar candados que no cumplan el modo robot seleccionado
+    const byId = new Map(RECIPES_DB.map(r => [r.id, r]));
+    for (const [k, rid] of Object.entries(state.lockedSlots)) {
+      if (!matchesRobotMode(byId.get(Number(rid)), state.preferences.robot_mode)) {
+        delete state.lockedSlots[k];
+      }
+    }
+    saveLockedSlots();
+
     state.planMap = generateSeasonalWeeklyPlan(
       state.season,
       state.preferences,
@@ -1321,7 +1594,10 @@ async function applyPreferences(shouldRegenerateWeek) {
     state.preferences.arroz_cubana_day !== 'ninguno' &&
     DAYS_ORDER.includes(state.preferences.arroz_cubana_day)
   ) {
-    state.planMap[state.preferences.arroz_cubana_day].comida = 1;
+    state.planMap[state.preferences.arroz_cubana_day].comida = resolveCubanaRecipeId(
+      state.preferences,
+      state.planMap[state.preferences.arroz_cubana_day].comida
+    );
   }
 
   savePlanToStorage();
@@ -1435,8 +1711,9 @@ function openRecipeDetailModal(recipeId) {
       </div>
       <div class="recipe-macros-panel">
         <div>
-          <p class="slot-meta-line" style="margin-bottom: 0.65rem;">
-            ${CATEGORY_LABELS[recipe.category]} · ${escapeHtml(recipe.cooking_method)} · Dificultad: <strong>${recipe.difficulty || 'Fácil'}</strong> · ★ ${recipe.rating || 4.8}
+          <p class="slot-meta-line" style="margin-bottom: 0.65rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem;">
+            ${recipe.is_robot === 1 ? `<span class="robot-badge">🤖 Monsieur Cuisine</span>` : ''}
+            <span>${CATEGORY_LABELS[recipe.category]} · ${escapeHtml(recipe.cooking_method)} · Dificultad: <strong>${recipe.difficulty || 'Fácil'}</strong> · ★ ${recipe.rating || 4.8}</span>
           </p>
           <div class="macros-grid">
             <div class="macro-item">
@@ -1536,8 +1813,13 @@ function openRecipeDetailModal(recipeId) {
 
       <section>
         <h3 class="aisle-title" style="margin-bottom: 0.6rem;">
-          Elaboración paso a paso
+          ${recipe.is_robot === 1 ? 'Elaboración paso a paso · Monsieur Cuisine' : 'Elaboración paso a paso'}
         </h3>
+        ${recipe.is_robot === 1 ? `
+          <div class="mc-steps-callout">
+            <strong>🤖 Indicaciones para Monsieur Cuisine:</strong> tiempos, temperaturas (°C), velocidades (1–10), <em>Marcha atrás</em>, <em>Rehogar</em>, <em>Cestillo</em> y <em>Vaporera</em> verificados para cocina mediterránea ligera.
+          </div>
+        ` : ''}
         <ol class="steps-list">
           ${stepsHTML}
         </ol>
@@ -1788,8 +2070,20 @@ function formatSecondsMMSS(totalSec) {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function syncQuickFilterButtonsUI() {
+  document.querySelectorAll('[data-quick-filter]').forEach(btn => {
+    const key = btn.getAttribute('data-quick-filter');
+    const isActive =
+      (key === 'fast_15' && Boolean(state.preferences.filter_fast_15)) ||
+      (key === 'no_oven' && Boolean(state.preferences.filter_no_oven)) ||
+      (key === 'work_tupper' && Boolean(state.preferences.filter_work_tupper));
+    btn.classList.toggle('is-active', isActive);
+    btn.setAttribute('aria-pressed', String(isActive));
+  });
+}
+
 /**
- * Renderiza el Catálogo Completo de 200 Recetas Españolas ("Recetario") con ordenación por Facilidad, Tiempo y Buenas (★).
+ * Renderiza el Catálogo Completo de 200 Recetas Españolas ("Recetario") con ordenación y filtros rápidos.
  */
 function renderCatalogView() {
   const gridEl = document.getElementById('catalog-recipes-grid');
@@ -1812,6 +2106,12 @@ function renderCatalogView() {
   document.querySelectorAll('[data-catalog-sort]').forEach(btn => {
     btn.classList.toggle('is-active', btn.getAttribute('data-catalog-sort') === state.catalogSortBy);
   });
+  document.querySelectorAll('[data-catalog-robot-mode]').forEach(btn => {
+    const isAct = btn.getAttribute('data-catalog-robot-mode') === state.catalogRobotMode;
+    btn.classList.toggle('is-active', isAct);
+    btn.setAttribute('aria-pressed', String(isAct));
+  });
+  syncQuickFilterButtonsUI();
 
   const seasonToggleBtn = document.getElementById('catalog-season-only-btn');
   if (seasonToggleBtn) {
@@ -1829,6 +2129,10 @@ function renderCatalogView() {
   const matchedByName = searchRecipesByName(q, {
     category: (cat === 'all' || cat === 'favorites') ? 'all' : cat,
     season: state.catalogSeasonOnly ? state.season : 'all',
+    robotMode: state.catalogRobotMode,
+    fast15Only: Boolean(state.preferences.filter_fast_15),
+    noOvenOnly: Boolean(state.preferences.filter_no_oven),
+    workTupperOnly: Boolean(state.preferences.filter_work_tupper),
     recipes: baseRecipesPool,
     ingredients: INGREDIENTS_DB
   });
@@ -1843,15 +2147,15 @@ function renderCatalogView() {
       ? `${sorted.length} coincidencia(s) para "${q}"`
       : (state.catalogSeasonOnly
           ? `${sorted.length} recetas de ${capitalize(state.season)}`
-          : `${sorted.length} de 200 recetas verificadas`);
+          : `${sorted.length} de ${RECIPES_DB.length} recetas verificadas`);
   }
 
   if (sorted.length === 0) {
     gridEl.innerHTML = `
       <div class="aisle-block" style="grid-column: 1 / -1; padding: 2rem; text-align: center;">
         <h3 class="aisle-title">No se encontraron recetas con ese filtro</h3>
-        <p class="slot-meta-line" style="margin: 0.5rem 0 1rem;">Prueba otra palabra clave o muestra todas las 200 recetas mediterráneas.</p>
-        <button type="button" class="btn-secondary" id="reset-catalog-filters-btn">Mostrar las 200 recetas</button>
+        <p class="slot-meta-line" style="margin: 0.5rem 0 1rem;">Prueba a desactivar alguno de los filtros rápidos o muestra todas las ${RECIPES_DB.length} recetas mediterráneas.</p>
+        <button type="button" class="btn-secondary" id="reset-catalog-filters-btn">Mostrar las ${RECIPES_DB.length} recetas</button>
       </div>
     `;
     return;
@@ -1860,6 +2164,11 @@ function renderCatalogView() {
   gridEl.innerHTML = sorted.map(r => {
     const isFav = favSet.has(r.id);
     const inSeason = (r.seasons || '').split(',').map(s => s.trim()).includes(state.season);
+    const quickTags = [
+      r.is_fast_15 ? '⚡ ≤15m' : '',
+      r.is_no_oven ? '❄️ Sin horno' : '',
+      r.is_work_tupper ? '🥡 Apto táper' : ''
+    ].filter(Boolean).join(' · ');
     return `
       <article class="recipe-card">
         <div class="recipe-card-media" style="position: relative;">
@@ -1873,6 +2182,7 @@ function renderCatalogView() {
             ${isFav ? '★' : '☆'}
           </button>
           <img src="${resolveImagePath(r.image_url)}" alt="${escapeHtml(r.name)}" loading="lazy" referrerpolicy="no-referrer" />
+          ${r.is_robot === 1 ? `<span class="robot-badge robot-badge-overlay">🤖 Monsieur Cuisine</span>` : ''}
         </div>
         <div class="recipe-card-body">
           <p class="recipe-card-kicker tabular-nums">
@@ -1880,6 +2190,7 @@ function renderCatalogView() {
           </p>
           <h3 class="recipe-card-title">${escapeHtml(r.name)}</h3>
           <p class="slot-meta-line">${CATEGORY_LABELS[r.category]} · ${r.protein_g}g prot · ${inSeason ? `🌱 En temporada` : `Otra estación`}</p>
+          ${quickTags ? `<p class="slot-meta-line" style="color: var(--accent-primary); font-weight: 600;">${quickTags}</p>` : ''}
           <p class="recipe-card-tip">${escapeHtml(r.chef_tip)}</p>
         </div>
         <div class="recipe-card-footer" style="flex-wrap: wrap;">
@@ -1915,10 +2226,12 @@ function renderFridgeView() {
   const ignorePantryCb = document.getElementById('fridge-ignore-pantry-checkbox');
   const slotFilterEl = document.getElementById('fridge-slot-filter');
   const seasonFilterEl = document.getElementById('fridge-season-filter');
+  const robotFilterEl = document.getElementById('fridge-robot-filter');
 
   if (ignorePantryCb) ignorePantryCb.checked = state.fridgeIgnorePantry;
   if (slotFilterEl) slotFilterEl.value = state.fridgeMealSlotFilter;
   if (seasonFilterEl) seasonFilterEl.value = state.fridgeSeasonFilter;
+  if (robotFilterEl) robotFilterEl.value = state.fridgeRobotFilter;
 
   // Llenar datalist si está vacío
   if (datalistEl && datalistEl.children.length === 0) {
@@ -1987,6 +2300,7 @@ function renderFridgeView() {
     ignorePantryBasics: state.fridgeIgnorePantry,
     mealSlot: state.fridgeMealSlotFilter,
     season: state.fridgeSeasonFilter,
+    robotMode: state.fridgeRobotFilter,
     recipes: RECIPES_DB,
     ingredients: INGREDIENTS_DB
   });
@@ -2042,6 +2356,7 @@ function renderFridgeView() {
             ${isFav ? '★' : '☆'}
           </button>
           <img src="${resolveImagePath(r.image_url)}" alt="${escapeHtml(r.name)}" loading="lazy" referrerpolicy="no-referrer" />
+          ${r.is_robot === 1 ? `<span class="robot-badge" style="position: absolute; top: 8px; left: 8px; z-index: 3;">🤖 Monsieur Cuisine</span>` : ''}
           <div style="position: absolute; bottom: 8px; left: 8px; z-index: 3;">
             ${item.canCookNow
               ? `<span class="fridge-badge is-full">🟢 100% ¡Cocínala ya!</span>`
@@ -2224,12 +2539,14 @@ async function handleConfirmFridgeSlot(day, mealType, recipeId) {
 }
 
 /**
- * Renderiza la Lista de la Compra Exacta, Compacta y Agrupada por Pasillos + Extras y Filtro de Despensa.
+ * Renderiza la Lista de la Compra Exacta, Compacta y Agrupada por Pasillos + Extras, Filtro de Despensa y Descuento Automático de Platos Cumplidos.
  */
 function renderShoppingListView() {
   const containerEl = document.getElementById('shopping-aisles-grid');
   const summaryEl = document.getElementById('shopping-summary-meta');
   const pantryBtn = document.getElementById('toggle-pantry-basics-btn');
+  const completedToggleBtn = document.getElementById('toggle-completed-in-shopping-btn');
+  const completedBannerEl = document.getElementById('shopping-completed-banner');
   if (!containerEl) return;
 
   if (pantryBtn) {
@@ -2239,14 +2556,64 @@ function renderShoppingListView() {
       : 'Ocultar básicos de despensa (Sal, AOVE, Ajo)';
   }
 
+  const totalCompletedSlots = Object.keys(state.completedSlots || {}).filter(k => state.completedSlots[k]).length;
+
+  if (completedToggleBtn) {
+    completedToggleBtn.setAttribute('aria-pressed', state.showCompletedInShoppingList ? 'true' : 'false');
+    completedToggleBtn.textContent = state.showCompletedInShoppingList
+      ? `Mostrando las 14 tomas (incluye ${totalCompletedSlots} cumplidas)`
+      : `✓ Descontando ${totalCompletedSlots} plato(s) cumplido(s)`;
+  }
+
   const aggregated = aggregateShoppingList(
     state.planMap,
     state.diners,
     RECIPES_DB,
     INGREDIENTS_DB,
     state.preferences,
-    state.ingredientOverrides
+    state.ingredientOverrides,
+    {
+      completedSlots: state.completedSlots,
+      batchLeftoverLinks: state.batchLeftoverLinks,
+      includeCompleted: state.showCompletedInShoppingList
+    }
   );
+
+  if (completedBannerEl) {
+    if (totalCompletedSlots > 0) {
+      completedBannerEl.style.display = 'flex';
+      if (!state.showCompletedInShoppingList) {
+        completedBannerEl.innerHTML = `
+          <div>
+            <strong>✓ Lista actualizada con tus platos cumplidos:</strong>
+            Se han descontado automáticamente los ingredientes de <strong>${aggregated.completed_meals_excluded} ${aggregated.completed_meals_excluded === 1 ? 'comida ya cumplida' : 'comidas ya cumplidas'}</strong>. Solo se muestran los ingredientes que necesitas comprar para las <strong>${aggregated.pending_meals_included} tomas pendientes</strong>.
+          </div>
+          <button type="button" class="btn-secondary" data-toggle-shopping-completed-mode="true" style="padding: 0.3rem 0.65rem; font-size: 0.78rem;">
+            Ver semana completa (14 tomas)
+          </button>
+        `;
+      } else {
+        completedBannerEl.innerHTML = `
+          <div>
+            <strong>Mostrando la compra de la semana completa (14 tomas):</strong>
+            Actualmente se incluyen también los ${totalCompletedSlots} platos marcados como cumplidos.
+          </div>
+          <button type="button" class="btn-primary" data-toggle-shopping-completed-mode="true" style="padding: 0.3rem 0.65rem; font-size: 0.78rem;">
+            Descontar platos cumplidos (${totalCompletedSlots})
+          </button>
+        `;
+      }
+    } else {
+      completedBannerEl.style.display = 'flex';
+      completedBannerEl.innerHTML = `
+        <div>
+          <strong>💡 Compra inteligente conectada al Planificador:</strong>
+          Cada vez que marques un plato como <strong>«✓ Cumplir»</strong> en el calendario semanal, sus ingredientes se descontarán automáticamente de esta lista para que no compres alimentos que ya no necesitas.
+        </div>
+      `;
+    }
+  }
+
   let visibleTotal = 0;
   let checkedCount = 0;
 
@@ -2289,7 +2656,7 @@ function renderShoppingListView() {
                   <div>
                     <div class="shopping-item-name">${escapeHtml(item.name)}</div>
                     <div class="shopping-item-sub">
-                      Usado en ${item.used_in_meals} ${item.used_in_meals === 1 ? 'comida' : 'comidas'}${item.supermarket_equivalent ? ` · <span class="shopping-item-equiv">${escapeHtml(item.supermarket_equivalent)}</span>` : ''}
+                      Usado en ${item.used_in_meals} ${item.used_in_meals === 1 ? 'toma pendiente' : 'tomas pendientes'}${item.supermarket_equivalent ? ` · <span class="shopping-item-equiv">${escapeHtml(item.supermarket_equivalent)}</span>` : ''}
                     </div>
                   </div>
                 </div>
@@ -2351,7 +2718,20 @@ function renderShoppingListView() {
 
   if (summaryEl) {
     const pantryNote = state.hidePantryBasics ? ' (básicos de despensa ocultos)' : '';
-    summaryEl.textContent = `${visibleTotal} artículos para ${state.diners} ${state.diners === 1 ? 'comensal' : 'comensales'}${pantryNote} · ${checkedCount} completados`;
+    const pendingNote = !state.showCompletedInShoppingList && aggregated.completed_meals_excluded > 0
+      ? ` · ${aggregated.pending_meals_included} tomas pendientes (${aggregated.completed_meals_excluded} cumplidas descontadas)`
+      : ` · ${aggregated.pending_meals_included} tomas incluidas`;
+    summaryEl.textContent = `${visibleTotal} artículos para ${state.diners} ${state.diners === 1 ? 'comensal' : 'comensales'}${pendingNote}${pantryNote} · ${checkedCount} marcados en carrito`;
+  }
+
+  if (visibleTotal === 0 && aggregated.completed_meals_excluded >= 14) {
+    containerEl.innerHTML = `
+      <div class="aisle-block" style="grid-column: 1 / -1; padding: 2rem; text-align: center;">
+        <h3 class="aisle-title">¡Has completado las 14 comidas de esta semana!</h3>
+        <p class="slot-meta-line" style="margin: 0.5rem 0 1rem;">No quedan ingredientes pendientes por comprar. Puedes generar una nueva semana o pulsar el botón superior para ver los ingredientes de las 14 tomas.</p>
+      </div>
+    `;
+    return;
   }
 
   containerEl.innerHTML = customBlockHTML + aislesHTML;
@@ -2374,6 +2754,7 @@ function handleAddCustomShoppingItem(event) {
   saveCustomShopping();
   inputEl.value = '';
   renderShoppingListView();
+  pushFamilySyncToServer();
   showToast(`Añadido "${text}" a tu lista de la compra.`);
 }
 
@@ -2384,11 +2765,16 @@ async function copyShoppingListForWhatsApp() {
     RECIPES_DB,
     INGREDIENTS_DB,
     state.preferences,
-    state.ingredientOverrides
+    state.ingredientOverrides,
+    {
+      completedSlots: state.completedSlots,
+      batchLeftoverLinks: state.batchLeftoverLinks,
+      includeCompleted: state.showCompletedInShoppingList
+    }
   );
   const lines = [
     `*LISTA DE LA COMPRA — MEDDIET PRO*`,
-    `Estación: ${capitalize(state.season)} · Comensales: ${state.diners}`,
+    `Estación: ${capitalize(state.season)} · Comensales: ${state.diners} · Tomas pendientes: ${aggregated.pending_meals_included}`,
     `--------------------------------`
   ];
 
@@ -3250,6 +3636,271 @@ function closeAllModals() {
   });
 }
 
+/**
+ * ============================================================================
+ * MODAL 9: SINCRONIZACIÓN FAMILIAR SIN REGISTRO (CÓDIGO QR EN SVG NATIVO + ENLACE CORTO + MYSQL)
+ * ============================================================================
+ */
+function buildFamilySyncShareUrl() {
+  const token = encodeFamilySyncPayload({
+    season: state.season,
+    diners: state.diners,
+    planMap: state.planMap,
+    completedSlots: state.completedSlots,
+    checkedIngredients: state.checkedIngredients,
+    preferences: state.preferences
+  });
+  if (!state.familySyncCode) {
+    state.familySyncCode = generateFamilyShortCode(token);
+    localStorage.setItem(STORAGE_KEYS.FAMILY_CODE, state.familySyncCode);
+  }
+  const baseUrl = window.location.origin + window.location.pathname;
+  return {
+    token,
+    shortCode: state.familySyncCode,
+    shareUrl: `${baseUrl}?meddiet_sync=${encodeURIComponent(token)}`
+  };
+}
+
+async function pushFamilySyncToServer() {
+  if (!state.familySyncCode) return;
+  const { token, shortCode } = buildFamilySyncShareUrl();
+  await apiFetch('api/sync_family.php', {
+    method: 'POST',
+    body: JSON.stringify({
+      action: 'save_family_sync',
+      family_code: shortCode,
+      sync_token: token,
+      season: state.season,
+      diners: state.diners,
+      plan: state.planMap,
+      completed_slots: state.completedSlots,
+      checked_ingredients: state.checkedIngredients,
+      custom_shopping: state.customShoppingItems
+    })
+  });
+}
+
+async function pullFamilySyncFromServer(shortCodeInput) {
+  const cleanCode = String(shortCodeInput || '').trim().toUpperCase();
+  if (!cleanCode) return false;
+  const res = await apiFetch(`api/sync_family.php?family_code=${encodeURIComponent(cleanCode)}`, {
+    forceRetry: true
+  });
+  if (res && res.ok && res.sync_token) {
+    const applied = applyDecodedFamilyToken(res.sync_token, cleanCode);
+    if (applied) {
+      showToast(`✓ Sincronizado con el código familiar ${cleanCode} en tiempo real.`);
+      return true;
+    }
+  }
+  return false;
+}
+
+function applyDecodedFamilyToken(tokenStr, optionalShortCode = '') {
+  const decoded = decodeFamilySyncPayload(tokenStr);
+  if (!decoded || !decoded.planMap) return false;
+
+  state.season = decoded.season || state.season;
+  state.diners = decoded.diners || state.diners;
+  state.planMap = decoded.planMap;
+  state.completedSlots = decoded.completedSlots || {};
+  state.checkedIngredients = decoded.checkedIngredients || {};
+  if (decoded.preferences) {
+    state.preferences = {
+      ...state.preferences,
+      ...decoded.preferences
+    };
+    savePreferencesToStorage();
+  }
+  state.familySyncCode = optionalShortCode || generateFamilyShortCode(tokenStr);
+  localStorage.setItem(STORAGE_KEYS.FAMILY_CODE, state.familySyncCode);
+  localStorage.setItem(STORAGE_KEYS.SEASON, state.season);
+  localStorage.setItem(STORAGE_KEYS.DINERS, String(state.diners));
+  savePlanToStorage();
+  saveCompletedSlots();
+  saveCheckedIngredients();
+  updateSyncStatusButton();
+  renderAll();
+  return true;
+}
+
+function checkIncomingUrlFamilySync() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const syncToken = params.get('meddiet_sync');
+    const famCode = params.get('fam');
+    if (syncToken) {
+      const ok = applyDecodedFamilyToken(syncToken, famCode || '');
+      if (ok) {
+        const cleanUrl = window.location.origin + window.location.pathname;
+        window.history.replaceState({}, document.title, cleanUrl);
+        showToast(`📲 Menú semanal y lista de la compra familiar sincronizados (${state.familySyncCode}).`);
+      }
+    } else if (famCode) {
+      pullFamilySyncFromServer(famCode);
+    }
+  } catch (_) {}
+}
+
+function openFamilySyncModal() {
+  const modal = document.getElementById('family-sync-modal');
+  if (!modal) return;
+  renderFamilySyncModalBody();
+  modal.classList.add('is-open');
+  pushFamilySyncToServer();
+}
+
+function renderFamilySyncModalBody() {
+  const bodyEl = document.getElementById('family-sync-modal-body');
+  if (!bodyEl) return;
+
+  const { token, shortCode, shareUrl } = buildFamilySyncShareUrl();
+  // Para que el código QR sea compacto y escaneable al instante con cualquier cámara móvil
+  const qrSvg = generateQrCodeSvg(shareUrl, { size: 210 });
+  const completedCount = Object.keys(state.completedSlots || {}).filter(k => state.completedSlots[k]).length;
+  const checkedCount = Object.keys(state.checkedIngredients || {}).filter(k => state.checkedIngredients[k]).length;
+
+  bodyEl.innerHTML = `
+    <div class="family-qr-grid">
+      <div class="family-qr-box">
+        ${qrSvg}
+        <div class="family-short-code-badge">${escapeHtml(shortCode)}</div>
+        <p class="slot-meta-line">
+          Escanea este QR con la cámara de otro móvil o tablet para abrir exactamente esta semana y la lista de la compra.
+        </p>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 1rem;">
+        <div class="pref-section">
+          <h3 class="pref-section-title">1. Compartir Enlace Corto o Código Familiar sin Registro</h3>
+          <p class="pref-section-desc">
+            Incluye los 14 platos de la semana (${capitalize(state.season)}), ${state.diners} comensales, tus ${completedCount} platos cumplidos descontados y las ${checkedCount} casillas marcadas en el supermercado.
+          </p>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.35rem;">
+            <input
+              type="text"
+              id="family-sync-share-url-input"
+              class="search-input tabular-nums"
+              style="flex: 1; font-size: 0.78rem;"
+              readonly
+              value="${escapeHtml(shareUrl)}"
+            />
+            <button type="button" class="btn-primary" id="copy-family-sync-url-btn">
+              📋 Copiar Enlace Familiar
+            </button>
+            <button type="button" class="btn-secondary" id="whatsapp-family-sync-url-btn">
+              💬 Enviar por WhatsApp
+            </button>
+          </div>
+        </div>
+
+        <div class="pref-section">
+          <h3 class="pref-section-title">2. Sincronizar o Unirse con Código / Enlace de Otro Familiar</h3>
+          <p class="pref-section-desc">
+            Si tu pareja o familiar te ha enviado un enlace o un código corto (<code>FAM-XXX-XXX</code>), pégalo aquí para sincronizar vuestra compra y menú al instante:
+          </p>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.35rem;">
+            <input
+              type="text"
+              id="family-sync-import-input"
+              class="search-input"
+              style="flex: 1;"
+              placeholder="Pega aquí el enlace familiar o el código FAM-XXX-XXX..."
+            />
+            <button type="button" class="btn-primary" id="apply-family-sync-import-btn">
+              🔄 Sincronizar Ahora
+            </button>
+          </div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+          <span class="slot-meta-line">
+            Estado MySQL en tiempo real: <strong>${state.phpBackendAvailable ? '🟢 Conectado con servidor MySQL' : '🟢 Enlace directo QR autónomo activo'}</strong>
+          </span>
+          <button type="button" class="btn-secondary" id="force-server-device-sync-btn" style="font-size: 0.78rem; padding: 0.35rem 0.7rem;">
+            🔄 Sincronizar con Base de Datos MySQL
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * ============================================================================
+ * MODAL 10: COCINAR DOBLE RACIÓN (×2) Y APROVECHAR SOBRAS
+ * ============================================================================
+ */
+function openDoubleBatchModal(srcDay, srcMeal) {
+  const modal = document.getElementById('double-batch-modal');
+  const bodyEl = document.getElementById('double-batch-modal-body');
+  const subEl = document.getElementById('double-batch-modal-subtitle');
+  if (!modal || !bodyEl) return;
+
+  const recipeId = Number(state.planMap[srcDay]?.[srcMeal] || 0);
+  const recipe = RECIPES_DB.find(r => r.id === recipeId);
+  if (!recipe) return;
+
+  if (subEl) {
+    subEl.textContent = `Cocinar doble ración de "${recipe.name}" el ${DAY_LABELS[srcDay]} (${srcMeal}) y repetir como sobras (3 min recalentar) otro día.`;
+  }
+
+  const srcIdx = DAYS_ORDER.indexOf(srcDay) * 2 + (srcMeal === 'cena' ? 1 : 0);
+  const candidateButtons = [];
+
+  DAYS_ORDER.forEach((d, dIdx) => {
+    ['comida', 'cena'].forEach((m, mIdx) => {
+      const slotIdx = dIdx * 2 + mIdx;
+      if (slotIdx <= srcIdx) return;
+      if (state.preferences.arroz_cubana_day === d && m === 'comida') return;
+      const curId = Number(state.planMap[d]?.[m] || 0);
+      const curRec = RECIPES_DB.find(r => r.id === curId);
+      candidateButtons.push(`
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.55rem 0.75rem; background: var(--bg-subtle); border: 1px solid var(--border-hairline); border-radius: var(--radius-sm);">
+          <div>
+            <strong>${DAY_LABELS[d]} (${m === 'comida' ? 'Comida' : 'Cena'})</strong>
+            <span class="slot-meta-line" style="display: block;">Sustituye a: ${escapeHtml(curRec?.name || 'Plato actual')}</span>
+          </div>
+          <button
+            type="button"
+            class="btn-primary"
+            style="padding: 0.32rem 0.65rem; font-size: 0.78rem;"
+            data-confirm-double-batch="${srcDay}:${srcMeal}:${d}:${m}"
+          >
+            Asignar sobras aquí
+          </button>
+        </div>
+      `);
+    });
+  });
+
+  bodyEl.innerHTML = candidateButtons.length > 0
+    ? `<div style="display: flex; flex-direction: column; gap: 0.5rem;">${candidateButtons.join('')}</div>`
+    : `<p class="slot-meta-line">Elige un plato de los primeros días de la semana para poder asignar sus sobras a un día posterior.</p>`;
+
+  modal.classList.add('is-open');
+}
+
+async function handleConfirmDoubleBatch(srcDay, srcMeal, dstDay, dstMeal) {
+  const srcRecipeId = Number(state.planMap[srcDay]?.[srcMeal] || 0);
+  if (!srcRecipeId) return;
+
+  clearLeftoverLinksForSlot(dstDay, dstMeal);
+  state.planMap[dstDay][dstMeal] = srcRecipeId;
+  state.batchLeftoverLinks[`${dstDay}_${dstMeal}`] = `${srcDay}_${srcMeal}`;
+  savePlanToStorage();
+  saveBatchLeftoverLinks();
+  closeAllModals();
+  renderAll();
+  showToast(`🍲 Doble ración activada: sobras del ${DAY_LABELS[srcDay]} asignadas al ${DAY_LABELS[dstDay]} (${dstMeal}).`);
+}
+
+async function handleClearLeftoverSlot(day, mealType) {
+  clearLeftoverLinksForSlot(day, mealType);
+  await handleQuickSwap(day, mealType);
+}
+
 function capitalize(str) {
   if (!str) return '';
   if (str === 'otono') return 'Otoño';
@@ -3314,7 +3965,150 @@ function setupEventListeners() {
       state.completedSlots = {};
       saveCompletedSlots();
       renderPlannerView();
+      renderShoppingListView();
+      pushFamilySyncToServer();
       showToast('Registro de adherencia semanal reiniciado.');
+      return;
+    }
+
+    // 1c-bis. Selección rápida de días (Legumbres, Carne magra, Pescado) y botón de generar en el panel superior del Planificador
+    const quickLegumeBtn = target.closest('[data-quick-day-legume]');
+    if (quickLegumeBtn) {
+      const day = quickLegumeBtn.getAttribute('data-quick-day-legume');
+      if (day) {
+        const idx = state.preferences.legume_days.indexOf(day);
+        if (idx >= 0) {
+          state.preferences.legume_days.splice(idx, 1);
+        } else {
+          state.preferences.legume_days.push(day);
+        }
+        savePreferencesToStorage();
+        renderPlannerView();
+      }
+      return;
+    }
+
+    const quickMeatBtn = target.closest('[data-quick-day-meat]');
+    if (quickMeatBtn) {
+      const day = quickMeatBtn.getAttribute('data-quick-day-meat');
+      if (day) {
+        if (!Array.isArray(state.preferences.meat_days)) {
+          state.preferences.meat_days = ['lunes', 'miercoles', 'sabado'];
+        }
+        const idx = state.preferences.meat_days.indexOf(day);
+        if (idx >= 0) {
+          state.preferences.meat_days.splice(idx, 1);
+        } else {
+          state.preferences.meat_days.push(day);
+        }
+        savePreferencesToStorage();
+        renderPlannerView();
+      }
+      return;
+    }
+
+    const quickFishBtn = target.closest('[data-quick-day-fish]');
+    if (quickFishBtn) {
+      const day = quickFishBtn.getAttribute('data-quick-day-fish');
+      if (day) {
+        const idx = state.preferences.fish_nights.indexOf(day);
+        if (idx >= 0) {
+          state.preferences.fish_nights.splice(idx, 1);
+        } else {
+          state.preferences.fish_nights.push(day);
+        }
+        savePreferencesToStorage();
+        renderPlannerView();
+      }
+      return;
+    }
+
+    if (target.closest('#pregen-apply-generate-btn')) {
+      if (state.preferences.arroz_cubana_day !== 'ninguno') {
+        state.preferences.legume_days = state.preferences.legume_days.filter(
+          d => d !== state.preferences.arroz_cubana_day
+        );
+        savePreferencesToStorage();
+      }
+      state.completedSlots = {};
+      state.batchLeftoverLinks = {};
+      saveCompletedSlots();
+      saveBatchLeftoverLinks();
+      state.planMap = generateSeasonalWeeklyPlan(
+        state.season,
+        state.preferences,
+        state.favorites,
+        new Set(state.favorites),
+        state.lockedSlots
+      );
+      savePlanToStorage();
+      pushFamilySyncToServer();
+      renderAll();
+      showToast('✨ Semana equilibrada generada con tus días de Legumbres, Carne magra y Pescado (sin proteínas repetidas seguidas).');
+      return;
+    }
+
+    // 1c-bis. Selector de 3 modos de Robot Monsieur Cuisine en el Planificador
+    const plannerRobotModeBtn = target.closest('[data-planner-robot-mode]');
+    if (plannerRobotModeBtn) {
+      const newMode = plannerRobotModeBtn.getAttribute('data-planner-robot-mode');
+      if (newMode && ['mixed', 'robot_only', 'no_robot'].includes(newMode) && state.preferences.robot_mode !== newMode) {
+        state.preferences.robot_mode = newMode;
+        savePreferencesToStorage();
+
+        // Limpiar candados incompatibles con el nuevo modo de robot
+        const byId = new Map(RECIPES_DB.map(r => [r.id, r]));
+        for (const [k, rid] of Object.entries(state.lockedSlots)) {
+          if (!matchesRobotMode(byId.get(Number(rid)), newMode)) {
+            delete state.lockedSlots[k];
+          }
+        }
+        saveLockedSlots();
+
+        state.completedSlots = {};
+        state.batchLeftoverLinks = {};
+        saveCompletedSlots();
+        saveBatchLeftoverLinks();
+
+        state.planMap = generateSeasonalWeeklyPlan(
+          state.season,
+          state.preferences,
+          state.favorites,
+          new Set(state.favorites),
+          state.lockedSlots
+        );
+        savePlanToStorage();
+        pushFamilySyncToServer();
+        renderAll();
+
+        const modeMsg = newMode === 'robot_only'
+          ? '🤖 Modo "Solo Monsieur Cuisine" activado: semana generada con 14 recetas de robot verificadas.'
+          : newMode === 'no_robot'
+            ? '🍳 Modo "Sin robot" activado: semana generada solo con recetas tradicionales.'
+            : '🥘 Modo "Mixto" activado: semana equilibrada combinando recetas tradicionales y Monsieur Cuisine.';
+        showToast(modeMsg);
+      }
+      return;
+    }
+
+    // 1c-ter. Filtros rápidos de 1 toque (≤ 15 min, Sin encender horno, Táper para llevar al trabajo)
+    const quickFilterBtn = target.closest('[data-quick-filter]');
+    if (quickFilterBtn) {
+      const filterKey = quickFilterBtn.getAttribute('data-quick-filter');
+      if (filterKey === 'fast_15') {
+        state.preferences.filter_fast_15 = !state.preferences.filter_fast_15;
+      } else if (filterKey === 'no_oven') {
+        state.preferences.filter_no_oven = !state.preferences.filter_no_oven;
+      } else if (filterKey === 'work_tupper') {
+        state.preferences.filter_work_tupper = !state.preferences.filter_work_tupper;
+      }
+      savePreferencesToStorage();
+      syncQuickFilterButtonsUI();
+      renderPlannerView();
+      renderCatalogView();
+      if (document.getElementById('alternatives-modal')?.classList.contains('is-open')) {
+        renderAlternativesModalContent();
+      }
       return;
     }
 
@@ -3390,9 +4184,70 @@ function setupEventListeners() {
       return;
     }
 
-    // 3. Conmutador Modo Claro / Oscuro y Sincronización Multidispositivo
-    if (target.closest('#sync-devices-btn')) {
+    // 3. Conmutador Modo Claro / Oscuro y Sincronización Familiar con Código QR y Enlace Corto
+    if (target.closest('#sync-devices-btn') || target.closest('#open-family-qr-from-shopping-btn')) {
+      openFamilySyncModal();
+      return;
+    }
+    if (target.closest('#force-server-device-sync-btn')) {
       await syncWithServerDevices(true);
+      await pushFamilySyncToServer();
+      renderFamilySyncModalBody();
+      return;
+    }
+    if (target.closest('#copy-family-sync-url-btn')) {
+      const { shareUrl, shortCode } = buildFamilySyncShareUrl();
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(shareUrl);
+        }
+        showToast(`📋 Enlace familiar (${shortCode}) copiado al portapapeles.`);
+      } catch (_) {
+        showToast(`Enlace familiar (${shortCode}) listo para copiar.`);
+      }
+      return;
+    }
+    if (target.closest('#whatsapp-family-sync-url-btn')) {
+      const { shareUrl, shortCode } = buildFamilySyncShareUrl();
+      const text = `📲 *MedDiet Pro — Menú Semanal y Lista de la Compra Familiar*\nCódigo: *${shortCode}*\nAbre este enlace para ver la semana planificada y marcar juntos la compra en el supermercado:\n${shareUrl}`;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        }
+        showToast('💬 Mensaje con enlace corto y código familiar copiado para pegar en WhatsApp.');
+      } catch (_) {
+        showToast('Enlace familiar listo para compartir por WhatsApp.');
+      }
+      return;
+    }
+    if (target.closest('#apply-family-sync-import-btn')) {
+      const inputEl = document.getElementById('family-sync-import-input');
+      const rawVal = inputEl?.value?.trim() || '';
+      if (!rawVal) {
+        showToast('Pega primero el enlace familiar o el código corto FAM-XXX-XXX.');
+        return;
+      }
+      let tokenCandidate = rawVal;
+      if (rawVal.includes('meddiet_sync=')) {
+        try {
+          const urlObj = new URL(rawVal);
+          tokenCandidate = urlObj.searchParams.get('meddiet_sync') || rawVal;
+        } catch (_) {
+          const parts = rawVal.split('meddiet_sync=');
+          tokenCandidate = decodeURIComponent((parts[1] || '').split('&')[0]);
+        }
+      }
+      if (applyDecodedFamilyToken(tokenCandidate)) {
+        closeAllModals();
+        showToast(`✓ Menú y lista de la compra sincronizados (${state.familySyncCode}).`);
+      } else {
+        const serverPulled = await pullFamilySyncFromServer(rawVal);
+        if (serverPulled) {
+          closeAllModals();
+        } else {
+          showToast('No se pudo decodificar el enlace. Pega el enlace familiar completo o escanea el código QR.');
+        }
+      }
       return;
     }
     if (target.closest('#theme-toggle-btn')) {
@@ -3513,11 +4368,21 @@ function setupEventListeners() {
       return;
     }
 
-    // 10. Ordenar dentro del modal de alternativas
+    // 10. Ordenar y filtrar por robot dentro del modal de alternativas
     const altSortBtn = target.closest('[data-alt-sort]');
     if (altSortBtn) {
       state.alternativesSortBy = altSortBtn.getAttribute('data-alt-sort') || 'recommended';
       renderAlternativesModalContent();
+      return;
+    }
+
+    const altRobotBtn = target.closest('[data-alt-robot-mode]');
+    if (altRobotBtn) {
+      const mode = altRobotBtn.getAttribute('data-alt-robot-mode');
+      if (mode && ['mixed', 'robot_only', 'no_robot'].includes(mode)) {
+        state.alternativesRobotMode = mode;
+        renderAlternativesModalContent();
+      }
       return;
     }
 
@@ -3532,6 +4397,17 @@ function setupEventListeners() {
     // 12. Configurador de Días y Gustos
     if (target.closest('#open-preferences-btn')) {
       openPreferencesModal();
+      return;
+    }
+
+    const prefRobotModeBtn = target.closest('[data-pref-robot-mode]');
+    if (prefRobotModeBtn && state.draftPrefs) {
+      captureDraftPrefInputs();
+      const mode = prefRobotModeBtn.getAttribute('data-pref-robot-mode');
+      if (mode && ['mixed', 'robot_only', 'no_robot'].includes(mode)) {
+        state.draftPrefs.robot_mode = mode;
+        renderPreferencesModalBody();
+      }
       return;
     }
 
@@ -3570,6 +4446,36 @@ function setupEventListeners() {
         } else {
           state.draftPrefs.fish_nights.push(day);
         }
+        renderPreferencesModalBody();
+      }
+      return;
+    }
+
+    const prefMeatBtn = target.closest('[data-pref-meat-day]');
+    if (prefMeatBtn && state.draftPrefs) {
+      captureDraftPrefInputs();
+      const day = prefMeatBtn.getAttribute('data-pref-meat-day');
+      if (day) {
+        if (!Array.isArray(state.draftPrefs.meat_days)) {
+          state.draftPrefs.meat_days = ['lunes', 'miercoles', 'sabado'];
+        }
+        const idx = state.draftPrefs.meat_days.indexOf(day);
+        if (idx >= 0) {
+          state.draftPrefs.meat_days.splice(idx, 1);
+        } else {
+          state.draftPrefs.meat_days.push(day);
+        }
+        renderPreferencesModalBody();
+      }
+      return;
+    }
+
+    const prefToggleQuickBtn = target.closest('[data-pref-toggle-quick]');
+    if (prefToggleQuickBtn && state.draftPrefs) {
+      captureDraftPrefInputs();
+      const prop = prefToggleQuickBtn.getAttribute('data-pref-toggle-quick');
+      if (prop && prop in state.draftPrefs) {
+        state.draftPrefs[prop] = !state.draftPrefs[prop];
         renderPreferencesModalBody();
       }
       return;
@@ -3709,7 +4615,7 @@ function setupEventListeners() {
       return;
     }
 
-    // 18. Filtros de categoría y ordenación en Recetario (200 recetas)
+    // 18. Filtros de categoría, modo robot y ordenación en Recetario (400 recetas)
     const catFilterBtn = target.closest('[data-catalog-cat]');
     if (catFilterBtn) {
       state.catalogCategoryFilter = catFilterBtn.getAttribute('data-catalog-cat') || 'all';
@@ -3717,6 +4623,16 @@ function setupEventListeners() {
         b.classList.toggle('is-active', b.getAttribute('data-catalog-cat') === state.catalogCategoryFilter);
       });
       renderCatalogView();
+      return;
+    }
+
+    const catRobotBtn = target.closest('[data-catalog-robot-mode]');
+    if (catRobotBtn) {
+      const mode = catRobotBtn.getAttribute('data-catalog-robot-mode');
+      if (mode && ['mixed', 'robot_only', 'no_robot'].includes(mode)) {
+        state.catalogRobotMode = mode;
+        renderCatalogView();
+      }
       return;
     }
 
@@ -3735,9 +4651,15 @@ function setupEventListeners() {
 
     if (target.closest('#reset-catalog-filters-btn')) {
       state.catalogCategoryFilter = 'all';
+      state.catalogRobotMode = 'mixed';
       state.catalogSeasonOnly = false;
       state.catalogSearchQuery = '';
       state.catalogSortBy = 'recommended';
+      state.preferences.filter_fast_15 = false;
+      state.preferences.filter_no_oven = false;
+      state.preferences.filter_work_tupper = false;
+      savePreferencesToStorage();
+      syncQuickFilterButtonsUI();
       const searchInput = document.getElementById('catalog-search-input');
       if (searchInput) searchInput.value = '';
       const globalSearchInput = document.getElementById('global-recipe-name-search');
@@ -3750,6 +4672,17 @@ function setupEventListeners() {
     }
 
     // 19. Checkboxes y controles en Lista de la Compra
+    if (target.closest('#toggle-completed-in-shopping-btn') || target.closest('[data-toggle-shopping-completed-mode]')) {
+      state.showCompletedInShoppingList = !state.showCompletedInShoppingList;
+      renderShoppingListView();
+      showToast(
+        state.showCompletedInShoppingList
+          ? 'Mostrando ingredientes de las 14 comidas de la semana (incluidas las ya cumplidas).'
+          : '✓ Descontando automáticamente los ingredientes de los platos marcados como cumplidos.'
+      );
+      return;
+    }
+
     if (target.closest('#toggle-pantry-basics-btn')) {
       state.hidePantryBasics = !state.hidePantryBasics;
       renderShoppingListView();
@@ -3768,6 +4701,7 @@ function setupEventListeners() {
       state.customShoppingItems = state.customShoppingItems.filter(it => String(it.id) !== String(cid));
       saveCustomShopping();
       renderShoppingListView();
+      pushFamilySyncToServer();
       return;
     }
 
@@ -3779,6 +4713,7 @@ function setupEventListeners() {
         item.checked = !item.checked;
         saveCustomShopping();
         renderShoppingListView();
+        pushFamilySyncToServer();
       }
       return;
     }
@@ -3790,6 +4725,7 @@ function setupEventListeners() {
         state.checkedIngredients[ingId] = !state.checkedIngredients[ingId];
         saveCheckedIngredients();
         renderShoppingListView();
+        pushFamilySyncToServer();
       }
       return;
     }
@@ -3800,6 +4736,7 @@ function setupEventListeners() {
       saveCheckedIngredients();
       saveCustomShopping();
       renderShoppingListView();
+      pushFamilySyncToServer();
       showToast('Marcas de compra reiniciadas.');
       return;
     }
@@ -3954,6 +4891,14 @@ function setupEventListeners() {
     });
   }
 
+  const fridgeRobotFilter = document.getElementById('fridge-robot-filter');
+  if (fridgeRobotFilter) {
+    fridgeRobotFilter.addEventListener('change', e => {
+      state.fridgeRobotFilter = e.target.value;
+      renderFridgeView();
+    });
+  }
+
   const fridgeSearchInput = document.getElementById('fridge-ingredient-search-input');
   if (fridgeSearchInput) {
     fridgeSearchInput.addEventListener('keydown', e => {
@@ -4074,6 +5019,7 @@ function setupEventListeners() {
 document.addEventListener('DOMContentLoaded', () => {
   applyTheme(state.theme);
   setupEventListeners();
+  checkIncomingUrlFamilySync();
   syncInitialData();
 
   // Registrar Service Worker para caché offline en supermercado / cocina (ruta relativa)

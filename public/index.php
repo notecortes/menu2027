@@ -17,10 +17,10 @@ if (!headers_sent()) {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>MedDiet Pro — Planificador Mediterráneo Hipocalórico (200 Recetas)</title>
-    <meta name="description" content="Aplicación web profesional (LAMP + Vanilla JS ES6+) con 200 recetas mediterráneas españolas hipocalóricas verificadas, personalización de días, generador de PDF apaisado para nevera y recetario paso a paso, favoritos y copias de seguridad." />
-    <meta property="og:title" content="MedDiet Pro — Planificador Mediterráneo Hipocalórico (200 Recetas)" />
-    <meta property="og:description" content="Aplicación web profesional (LAMP + Vanilla JS ES6+) con 200 recetas mediterráneas españolas hipocalóricas verificadas, personalización de días, generador de PDF apaisado para nevera y recetario paso a paso, favoritos y copias de seguridad." />
+    <title>MedDiet Pro — Planificador Mediterráneo Hipocalórico (400 Recetas · Monsieur Cuisine)</title>
+    <meta name="description" content="Aplicación web profesional (LAMP + Vanilla JS ES6+) con 400 recetas mediterráneas españolas hipocalóricas verificadas (200 tradicionales + 200 para Monsieur Cuisine), personalización de días, generador de PDF apaisado para nevera y recetario paso a paso." />
+    <meta property="og:title" content="MedDiet Pro — Planificador Mediterráneo Hipocalórico (400 Recetas · Monsieur Cuisine)" />
+    <meta property="og:description" content="Aplicación web profesional (LAMP + Vanilla JS ES6+) con 400 recetas mediterráneas españolas hipocalóricas verificadas (200 tradicionales + 200 para Monsieur Cuisine), personalización de días, generador de PDF apaisado para nevera y recetario paso a paso." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#3A5F32" />
@@ -29,7 +29,7 @@ if (!headers_sent()) {
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="assets/css/styles.css" />
+    <link rel="stylesheet" href="assets/css/styles.css?v=400" />
   </head>
   <body>
     <!-- TOP BAR CONTRACT: 3 ZONAS ESTRICTAS (Marca | 4 Enlaces | Acciones) -->
@@ -44,7 +44,7 @@ if (!headers_sent()) {
             Planificador
           </button>
           <button type="button" class="nav-link" data-nav-view="catalog">
-            Recetario (200)
+            Recetario (400)
           </button>
           <button type="button" class="nav-link" data-nav-view="fridge">
             🧊 En mi Nevera
@@ -58,8 +58,8 @@ if (!headers_sent()) {
         </nav>
 
         <div class="header-actions">
-          <button type="button" class="btn-secondary" id="sync-devices-btn" title="Sincronizar menú semanal y menús guardados entre móvil, tablet y ordenador" aria-label="Sincronizar entre dispositivos">
-            🔄 Sincronizar
+          <button type="button" class="btn-secondary" id="sync-devices-btn" title="Compartir menú y lista de la compra mediante Código QR familiar o enlace corto sin registro" aria-label="Sincronización familiar por QR y enlace corto">
+            📲 QR Familiar / Sync
           </button>
           <button type="button" class="btn-secondary" id="theme-toggle-btn" aria-label="Cambiar a modo oscuro">
             Modo Oscuro
@@ -76,11 +76,7 @@ if (!headers_sent()) {
       <!-- CABECERA OPERATIVA Y CONTROLES CLÍNICOS -->
       <section class="hero-workspace-bar" aria-label="Configuración del plan semanal">
         <div class="workspace-title-block">
-          <p class="workspace-kicker">Nutrición Clínica Española · 200 Recetas Verificadas · Déficit Calórico Saludable (1.350 – 1.600 kcal/día)</p>
           <h1>Planificación Semanal Mediterránea Hipocalórica</h1>
-          <p class="workspace-subtitle">
-            200 recetas caseras tradicionales de España (&lt; 35 min), sin platos repetidos en la semana, con días configurables para legumbres, pescado y arroz a la cubana, PDF apaisado de nevera y 0% marisco, bacalao ni rape.
-          </p>
         </div>
 
         <div class="controls-cluster">
@@ -125,14 +121,14 @@ if (!headers_sent()) {
         <!-- Barra de Personalización, Generadores PDF (Nevera Apaisado + Recetas) y Backups -->
         <div class="planner-utility-bar" aria-label="Herramientas de personalización, impresión PDF y copias de seguridad">
           <div class="utility-summary-text" id="active-preferences-summary">
-            <strong>Distribución activa:</strong> Arroz a la cubana (Viernes) · Legumbres (Martes, Jueves) · Pescado (Martes, Jueves) · 0 repeticiones semanales
+            <strong>Distribución activa:</strong> Arroz a la cubana (Viernes) · Legumbres (Martes, Jueves) · Carne magra (Lunes, Miércoles, Sábado) · Pescado (Martes, Jueves) · 0 proteínas consecutivas
           </div>
           <div class="utility-actions-group">
             <button type="button" class="btn-primary" data-nav-view="fridge" style="background: var(--accent-primary);" title="Buscar recetas con los ingredientes que tienes en tu nevera">
               🧊 ¿Qué tengo en la nevera?
             </button>
             <button type="button" class="btn-secondary" id="open-preferences-btn">
-              Configurar Días y Gustos
+              Elegir Días (Legumbre / Carne / Pescado)
             </button>
             <button type="button" class="btn-secondary" id="open-clinical-calc-btn">
               Calculadora Clínica y Macros
@@ -149,6 +145,9 @@ if (!headers_sent()) {
           </div>
         </div>
 
+        <!-- Selector rápido previo a generar semana: Días de Legumbres, Carne Magra y Pescado + Filtros Rápidos -->
+        <div class="pregen-selector-panel" id="planner-pregen-panel" aria-label="Selección rápida de días de legumbres, carne y pescado y filtros de tiempo y utensilios"></div>
+
         <!-- Franja de Auditoría de Reglas Nutricionales Estrictas -->
         <div class="nutrition-summary-strip" aria-label="Resumen de reglas nutricionales">
           <div class="metric-cell">
@@ -157,29 +156,29 @@ if (!headers_sent()) {
             <span class="metric-sub">Objetivo hipocalórico pautado</span>
           </div>
           <div class="metric-cell">
-            <span class="metric-title">Cuota de Legumbres</span>
-            <span class="metric-value tabular-nums" id="metric-legumes">2 de 2 comidas</span>
+            <span class="metric-title">Días de Legumbres</span>
+            <span class="metric-value tabular-nums" id="metric-legumes">2 de 2 días</span>
             <span class="metric-sub" id="metric-legumes-sub">Martes y Jueves (mediodía)</span>
           </div>
           <div class="metric-cell">
-            <span class="metric-title">Cuota de Pescado</span>
+            <span class="metric-title">Días de Carne Magra / Aves</span>
+            <span class="metric-value tabular-nums" id="metric-meat">3 días pautados</span>
+            <span class="metric-sub" id="metric-meat-sub">Lunes, Miércoles y Sábado</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-title">Días de Pescado</span>
             <span class="metric-value tabular-nums" id="metric-fish">2 de 2 cenas</span>
             <span class="metric-sub" id="metric-fish-sub">Martes y Jueves (noche)</span>
           </div>
           <div class="metric-cell">
-            <span class="metric-title">Arroz a la Cubana Ligero</span>
-            <span class="metric-value" id="metric-friday">Viernes mediodía</span>
-            <span class="metric-sub" id="metric-friday-sub">Día configurable por comensal</span>
+            <span class="metric-title">Rotación y Exclusiones</span>
+            <span class="metric-value" id="metric-exclusions">0% Conejo · 0 Colisiones</span>
+            <span class="metric-sub" id="metric-exclusions-sub">Sin repetir proteína cena→comida</span>
           </div>
           <div class="metric-cell">
-            <span class="metric-title">Catálogo y Exclusiones</span>
-            <span class="metric-value" id="metric-exclusions">200 Recetas · 0% Marisco</span>
-            <span class="metric-sub">Sin bacalao, sin rape, sin repetición</span>
-          </div>
-          <div class="metric-cell">
-            <span class="metric-title">Adherencia Semanal</span>
+            <span class="metric-title">Adherencia y Compra</span>
             <span class="metric-value tabular-nums" id="metric-adherence">0/14 cumplidos (0%)</span>
-            <span class="metric-sub" id="metric-adherence-sub">Marca ✓ al completar cada toma</span>
+            <span class="metric-sub" id="metric-adherence-sub">Al cumplir se descuenta de Compra</span>
           </div>
         </div>
 
@@ -191,42 +190,54 @@ if (!headers_sent()) {
       </section>
 
       <!-- ==================================================================
-           VISTA 2: RECETARIO COMPLETO (200 RECETAS ESPAÑOLAS REALES)
+           VISTA 2: RECETARIO COMPLETO (400 RECETAS ESPAÑOLAS VERIFICADAS)
            ================================================================== -->
-      <section id="view-catalog" class="view-section" aria-label="Catálogo de 200 recetas españolas">
+      <section id="view-catalog" class="view-section" aria-label="Catálogo de 400 recetas españolas">
         <div class="section-toolbar">
           <div class="segmented-group" role="group" aria-label="Filtrar por categoría gastronómica" style="flex-wrap: wrap;">
-            <button type="button" class="seg-btn is-active" data-catalog-cat="all">Todas (200)</button>
-            <button type="button" class="seg-btn" data-catalog-cat="legumbre">Legumbres (44)</button>
-            <button type="button" class="seg-btn" data-catalog-cat="pescado">Pescados Permitidos (50)</button>
-            <button type="button" class="seg-btn" data-catalog-cat="ave_carne_magra">Aves y Carnes Magras (52)</button>
-            <button type="button" class="seg-btn" data-catalog-cat="verdura_huevo">Huerta y Huevos (53)</button>
+            <button type="button" class="seg-btn is-active" data-catalog-cat="all">Todas (400)</button>
+            <button type="button" class="seg-btn" data-catalog-cat="legumbre">Legumbres (88)</button>
+            <button type="button" class="seg-btn" data-catalog-cat="pescado">Pescados Permitidos (95)</button>
+            <button type="button" class="seg-btn" data-catalog-cat="ave_carne_magra">Aves y Carnes Magras (102)</button>
+            <button type="button" class="seg-btn" data-catalog-cat="verdura_huevo">Huerta y Huevos (113)</button>
             <button type="button" class="seg-btn" data-catalog-cat="favorites">★ Mis Favoritas</button>
           </div>
 
           <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-            <span class="slot-meta-line tabular-nums" id="catalog-count-label">200 recetas verificadas</span>
+            <span class="slot-meta-line tabular-nums" id="catalog-count-label">400 recetas verificadas</span>
             <label for="catalog-search-input" class="sr-only-label">Buscar receta por nombre</label>
             <input
               type="search"
               id="catalog-search-input"
               class="search-input"
-              placeholder="🔍 Buscar por nombre (ej. merluza gallega, salmorejo, chilindrón...)"
+              placeholder="🔍 Buscar por nombre (ej. merluza, pisto, Monsieur Cuisine...)"
               autocomplete="off"
             />
           </div>
         </div>
 
-        <!-- Barra de ordenación del Recetario (Valoración, Facilidad, Tiempo, Calorías) -->
-        <div class="sort-bar" aria-label="Ordenar recetas del catálogo">
-          <span class="slot-meta-line"><strong>Ordenar las 200 recetas por:</strong></span>
+        <!-- Barra de ordenación, modo robot y filtros rápidos por tiempo máximo y utensilios del Recetario -->
+        <div class="sort-bar" aria-label="Ordenar y filtrar recetas del catálogo">
+          <div class="sort-options-group" aria-label="Filtrar por robot Monsieur Cuisine">
+            <span class="slot-meta-line"><strong>Robot:</strong></span>
+            <button type="button" class="sort-chip robot-mode-chip is-active" data-catalog-robot-mode="mixed" aria-pressed="true">🥘 Mixto (400)</button>
+            <button type="button" class="sort-chip robot-mode-chip" data-catalog-robot-mode="robot_only" aria-pressed="false">🤖 Solo Monsieur Cuisine (200)</button>
+            <button type="button" class="sort-chip robot-mode-chip" data-catalog-robot-mode="no_robot" aria-pressed="false">🍳 Sin robot (200)</button>
+          </div>
           <div class="sort-options-group">
+            <span class="slot-meta-line"><strong>Ordenar:</strong></span>
             <button type="button" class="sort-chip is-active" data-catalog-sort="recommended">Recomendadas</button>
-            <button type="button" class="sort-chip" data-catalog-sort="rating">Más buenas (★ Valoración)</button>
+            <button type="button" class="sort-chip" data-catalog-sort="rating">Más buenas (★)</button>
             <button type="button" class="sort-chip" data-catalog-sort="easiest">Más fáciles</button>
-            <button type="button" class="sort-chip" data-catalog-sort="fastest">Menos tiempo (rápidas)</button>
+            <button type="button" class="sort-chip" data-catalog-sort="fastest">Menos tiempo</button>
             <button type="button" class="sort-chip" data-catalog-sort="kcal">Menos calorías</button>
             <button type="button" class="sort-chip" id="catalog-season-only-btn" aria-pressed="false">🌱 Solo temporada</button>
+          </div>
+          <div class="sort-options-group" aria-label="Filtros rápidos por tiempo y utensilios">
+            <span class="slot-meta-line"><strong>Filtro rápido:</strong></span>
+            <button type="button" class="sort-chip quick-filter-chip" data-quick-filter="fast_15" aria-pressed="false" title="Platos ultrarrápidos en 15 minutos o menos">⚡ ≤ 15 min</button>
+            <button type="button" class="sort-chip quick-filter-chip" data-quick-filter="no_oven" aria-pressed="false" title="Recetas sin encender el horno (plancha, sartén, olla o en frío)">❄️ Sin encender horno</button>
+            <button type="button" class="sort-chip quick-filter-chip" data-quick-filter="work_tupper" aria-pressed="false" title="Ideales para llevar en táper al trabajo y recalentar o tomar templadas">🥡 Táper para llevar al trabajo</button>
           </div>
         </div>
 
@@ -324,6 +335,13 @@ if (!headers_sent()) {
                 <option value="otono">Otoño</option>
                 <option value="invierno">Invierno</option>
               </select>
+
+              <label for="fridge-robot-filter" class="slot-meta-line"><strong>Robot:</strong></label>
+              <select id="fridge-robot-filter" class="search-input" style="padding: 0.3rem 0.6rem; font-size: 0.85rem;">
+                <option value="mixed">Mixto (Tradicional + Monsieur Cuisine)</option>
+                <option value="robot_only">🤖 Solo Monsieur Cuisine (200)</option>
+                <option value="no_robot">🍳 Sin robot · Tradicional (200)</option>
+              </select>
             </div>
           </div>
         </div>
@@ -344,13 +362,19 @@ if (!headers_sent()) {
           <div>
             <h2 class="aisle-title" style="font-size: 1.25rem;">Lista de la Compra Unificada por Pasillos</h2>
             <p class="slot-meta-line tabular-nums" id="shopping-summary-meta">
-              Calculando suma exacta de las 14 comidas semanales...
+              Calculando suma exacta de las comidas pendientes...
             </p>
           </div>
 
           <div style="display: flex; flex-wrap: wrap; gap: 0.6rem;">
+            <button type="button" class="btn-secondary" id="toggle-completed-in-shopping-btn" aria-pressed="false" title="Alternar entre descontar platos cumplidos o mostrar los 14 platos de la semana">
+              ✓ Descontando platos cumplidos
+            </button>
             <button type="button" class="btn-secondary" id="toggle-pantry-basics-btn" aria-pressed="false">
               Ocultar básicos de despensa (Sal, AOVE, Ajo)
+            </button>
+            <button type="button" class="btn-secondary" id="open-family-qr-from-shopping-btn" title="Generar código QR o enlace corto para comprar en familia desde dos móviles">
+              📲 Código QR Familiar
             </button>
             <button type="button" class="btn-primary" id="copy-whatsapp-btn">
               Copiar lista para WhatsApp
@@ -363,6 +387,9 @@ if (!headers_sent()) {
             </button>
           </div>
         </div>
+
+        <!-- Aviso dinámico de descuento automático de platos marcados como cumplidos -->
+        <div id="shopping-completed-banner" class="shopping-completed-notice" style="display: none;"></div>
 
         <!-- Formulario rápido para añadir artículos propios / desayuno / hogar a la lista de la compra -->
         <form id="add-custom-shopping-form" class="sort-bar" style="margin-bottom: 1.15rem; gap: 0.65rem;" aria-label="Añadir artículo personalizado a la lista de la compra">
@@ -454,15 +481,25 @@ if (!headers_sent()) {
           </button>
         </header>
         <div class="modal-body">
-          <!-- Controles de ordenación y búsqueda dentro de las alternativas -->
+          <!-- Controles de ordenación, filtros rápidos y búsqueda dentro de las alternativas -->
           <div class="sort-bar" style="margin-bottom: 0;">
             <div class="sort-options-group">
-              <span class="slot-meta-line" style="margin-right: 0.3rem;"><strong>Ordenar por:</strong></span>
+              <span class="slot-meta-line" style="margin-right: 0.3rem;"><strong>Ordenar:</strong></span>
               <button type="button" class="sort-chip is-active" data-alt-sort="recommended">Recomendadas</button>
               <button type="button" class="sort-chip" data-alt-sort="rating">Más buenas ★</button>
               <button type="button" class="sort-chip" data-alt-sort="easiest">Más fáciles</button>
               <button type="button" class="sort-chip" data-alt-sort="fastest">Menos tiempo</button>
               <button type="button" class="sort-chip" data-alt-sort="kcal">Menos kcal</button>
+            </div>
+            <div class="sort-options-group" aria-label="Filtrar opciones por robot">
+              <button type="button" class="sort-chip robot-mode-chip" data-alt-robot-mode="mixed" aria-pressed="false">🥘 Mixto</button>
+              <button type="button" class="sort-chip robot-mode-chip" data-alt-robot-mode="robot_only" aria-pressed="false">🤖 Monsieur Cuisine</button>
+              <button type="button" class="sort-chip robot-mode-chip" data-alt-robot-mode="no_robot" aria-pressed="false">🍳 Sin robot</button>
+            </div>
+            <div class="sort-options-group">
+              <button type="button" class="sort-chip quick-filter-chip" data-quick-filter="fast_15" aria-pressed="false">⚡ ≤ 15 min</button>
+              <button type="button" class="sort-chip quick-filter-chip" data-quick-filter="no_oven" aria-pressed="false">❄️ Sin horno</button>
+              <button type="button" class="sort-chip quick-filter-chip" data-quick-filter="work_tupper" aria-pressed="false">🥡 Táper trabajo</button>
             </div>
             <input
               type="search"
@@ -630,9 +667,41 @@ if (!headers_sent()) {
       </div>
     </div>
 
+    <!-- MODAL 9: SINCRONIZACIÓN FAMILIAR SIN REGISTRO (CÓDIGO QR NATIVO + ENLACE CORTO + MYSQL) -->
+    <div class="modal-backdrop" id="family-sync-modal" role="dialog" aria-modal="true" aria-labelledby="family-sync-modal-title">
+      <div class="modal-dialog is-wide">
+        <header class="modal-header">
+          <div>
+            <h2 class="modal-title" id="family-sync-modal-title">Código QR y Enlace Corto de Sincronización Familiar</h2>
+            <p class="slot-meta-line">Comparte exactamente la semana planificada, los platos cumplidos y la lista de la compra interactiva sin necesidad de registro.</p>
+          </div>
+          <button type="button" class="btn-secondary" data-close-modal="true" aria-label="Cerrar sincronización familiar">
+            Cerrar
+          </button>
+        </header>
+        <div class="modal-body" id="family-sync-modal-body"></div>
+      </div>
+    </div>
+
+    <!-- MODAL 10: COCINAR DOBLE RACIÓN (×2) Y APROVECHAR SOBRAS -->
+    <div class="modal-backdrop" id="double-batch-modal" role="dialog" aria-modal="true" aria-labelledby="double-batch-modal-title">
+      <div class="modal-dialog">
+        <header class="modal-header">
+          <div>
+            <h2 class="modal-title" id="double-batch-modal-title">Cocinar Doble Ración (×2) y Aprovechar Sobras</h2>
+            <p class="slot-meta-line" id="double-batch-modal-subtitle">Elige en qué otro hueco de la semana quieres aprovechar la segunda ración sin volver a cocinar.</p>
+          </div>
+          <button type="button" class="btn-secondary" data-close-modal="true" aria-label="Cerrar selección de sobras">
+            Cerrar
+          </button>
+        </header>
+        <div class="modal-body" id="double-batch-modal-body"></div>
+      </div>
+    </div>
+
     <!-- NOTIFICACIÓN TOAST -->
     <div id="app-toast" class="toast-banner" role="status" aria-live="polite"></div>
 
-    <script type="module" src="assets/js/app.js"></script>
+    <script type="module" src="assets/js/app.js?v=400"></script>
   </body>
 </html>

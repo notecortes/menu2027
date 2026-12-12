@@ -52,7 +52,7 @@ console.log('================================================================\n'
 // -----------------------------------------------------------------------------
 console.log('--- TEST BLOQUE 1: Fichas Detalladas y Avales Culinarios ---');
 
-assertEquals(RECIPES_DB.length, 200, 'El catálogo contiene exactamente 200 recetas españolas');
+assertEquals(RECIPES_DB.length, 400, 'El catálogo contiene exactamente 400 recetas españolas (200 tradicionales + 200 Monsieur Cuisine)');
 
 let allHaveSources = true;
 let allHaveSourceUrls = true;
@@ -86,16 +86,16 @@ for (const r of RECIPES_DB) {
   }
 }
 
-assert(allHaveSources, 'El 100% de las 200 recetas cuentan con nombre de fuente gastronómica acreditada');
-assert(allHaveSourceUrls, 'El 100% de las 200 recetas cuentan con enlace web válido (URL) a la fuente');
+assert(allHaveSources, 'El 100% de las 400 recetas cuentan con nombre de fuente gastronómica acreditada');
+assert(allHaveSourceUrls, 'El 100% de las 400 recetas cuentan con enlace web válido (URL) a la fuente');
 assert(noBrokenOrGenericUrls, 'El 100% de los enlaces apuntan a la búsqueda directa de la receta (sin 404 ni portales genéricos)');
-assert(allHaveSteps, 'El 100% de las 200 recetas tienen elaboración detallada por pasos (mínimo 3 o 4 pasos)');
+assert(allHaveSteps, 'El 100% de las 400 recetas tienen elaboración detallada por pasos (mínimo 3 o 4 pasos)');
 assert(allHaveAllergens, 'El 100% de las recetas declaran información clínica de alérgenos');
 assert(allHaveServingTips, 'El 100% de las recetas incluyen sugerencias de servicio y acompañamiento');
 
-// Comprobar ausencia estricta de marisco, bacalao y rape
+// Comprobar ausencia estricta de marisco, bacalao, rape y conejo
 const forbiddenCheck = verifyZeroForbiddenIngredients(RECIPES_DB, INGREDIENTS_DB);
-assert(forbiddenCheck.clean, 'Cumplimiento estricto: 0% marisco, 0% bacalao y 0% rape en todo el catálogo');
+assert(forbiddenCheck.clean, 'Cumplimiento estricto: 0% marisco, 0% bacalao, 0% rape y 0% conejo en todo el catálogo');
 
 // -----------------------------------------------------------------------------
 // BLOQUE 2: Buscador de Aprovechamiento ("¿Qué tengo en la nevera?")
@@ -171,9 +171,12 @@ assert(textResults.some(r => r.recipe.name.toLowerCase().includes('salmón')), '
 console.log('\n--- TEST BLOQUE 3: Enlaces Directos, Coherencia y Estacionalidad ---');
 
 const allHaveDirectVerifiedArticle = RECIPES_DB.every(
-  r => r.source_url.startsWith('https://bonviveur.com/es/recetas/') || r.source_url.startsWith('https://www.directoalpaladar.com/')
+  r =>
+    r.source_url.startsWith('https://bonviveur.com/es/recetas/') ||
+    r.source_url.startsWith('https://www.directoalpaladar.com/') ||
+    r.source_url.startsWith('https://www.thermorecetas.com/')
 );
-assert(allHaveDirectVerifiedArticle, 'El 100% de las 200 recetas enlazan directamente a artículos reales en Bon Viveur o Directo al Paladar');
+assert(allHaveDirectVerifiedArticle, 'El 100% de las 400 recetas enlazan directamente a artículos reales en Bon Viveur, Directo al Paladar o Thermorecetas');
 
 const coldMethodPattern = /ensalada fr[ií]a|triturado en fr[ií]o|fresco sin fuego|asado en fr[ií]o|porra|salmorejo|gazpacho/i;
 const hotStepMistakes = RECIPES_DB.filter(r => {
@@ -283,7 +286,7 @@ for (const r of RECIPES_DB) {
     allImagesCached = false;
   }
 }
-assert(allImagesExist, 'El 100% de las 200 recetas enlazan con una imagen JPG real existente en assets/img/');
+assert(allImagesExist, 'El 100% de las 400 recetas enlazan con una imagen JPG real existente en assets/img/');
 assert(allImagesCached, 'Todas las imágenes referenciadas están incluidas en la caché offline de sw.js');
 
 const recipeImgById = new Map(RECIPES_DB.map(r => [r.id, r.image_url]));
@@ -309,7 +312,7 @@ assertEquals(recipeImgById.get(40), 'assets/img/tortilla_francesa.jpg', 'Tortill
 assertEquals(recipeImgById.get(175), 'assets/img/calabaza_asada.jpg', 'Gajos de calabaza asada (ID 175) usa foto de calabaza al romero con espinacas y requesón');
 assertEquals(recipeImgById.get(152), 'assets/img/champinones_horno.jpg', 'Champiñones grandes al horno (ID 152) usa foto de champiñones rellenos de jamón');
 assertEquals(recipeImgById.get(162), 'assets/img/tomate_berenjena_requeson.jpg', 'Milhojas de berenjena y tomate (ID 162) usa foto con requesón al orégano');
-assertEquals(new Set(RECIPES_DB.map(r => r.image_url)).size, 40, 'Las 40 fotografías gastronómicas distintas están asignadas activamente en el catálogo');
+assertEquals(new Set(RECIPES_DB.map(r => r.image_url)).size, 63, 'Las 63 fotografías gastronómicas distintas están asignadas activamente en el catálogo');
 
 // -----------------------------------------------------------------------------
 // BLOQUE 6: Buscador de Recetas por Nombre, Calidad de Pasos y Estacionalidad
@@ -343,10 +346,10 @@ assert(
 );
 
 const shortStepsFound = RECIPES_DB.flatMap(r => r.steps.filter(s => s.instruction.length < 75));
-assertEquals(shortStepsFound.length, 0, 'Los 759 pasos de las 200 recetas tienen instrucciones completas y detalladas (>= 75 caracteres)');
+assertEquals(shortStepsFound.length, 0, 'Todos los pasos de las 400 recetas tienen instrucciones completas y detalladas (>= 75 caracteres)');
 
 const genericNotesFound = RECIPES_DB.flatMap(r => r.ingredients.filter(i => i.notes === 'Medido en crudo/escurrido'));
-assertEquals(genericNotesFound.length, 0, 'Cero notas genéricas robóticas en los 1.072 ingredientes de las recetas');
+assertEquals(genericNotesFound.length, 0, 'Cero notas genéricas robóticas en todos los ingredientes de las 400 recetas');
 
 const winterAsparagusOrAubergine = RECIPES_DB.filter(r => {
   const isWinter = r.seasons.split(',').map(s => s.trim()).includes('invierno');
@@ -354,6 +357,104 @@ const winterAsparagusOrAubergine = RECIPES_DB.filter(r => {
   return r.ingredients.some(i => i.ingredient_id === 22 || i.ingredient_id === 14);
 });
 assertEquals(winterAsparagusOrAubergine.length, 0, 'Cero recetas de invierno utilizan espárragos trigueros frescos o berenjena fuera de temporada');
+
+// -----------------------------------------------------------------------------
+// BLOQUE 7: Recetario Monsieur Cuisine (200 recetas) y Auditoría de 12 Combinaciones
+// -----------------------------------------------------------------------------
+console.log('\n--- TEST BLOQUE 7: Recetas Monsieur Cuisine (200) y Auditoría 4 Estaciones × 3 Modos ---');
+
+const mcRecipes = RECIPES_DB.filter(r => r.is_robot === 1);
+assertEquals(mcRecipes.length, 200, 'Existen exactamente 200 recetas verificadas de Monsieur Cuisine (IDs 201–400)');
+assert(
+  mcRecipes.every(r => r.id >= 201 && r.id <= 400 && r.robot_device === 'Monsieur Cuisine'),
+  'Todas las recetas de robot tienen IDs 201–400 y dispositivo "Monsieur Cuisine"'
+);
+assertEquals(
+  new Set(mcRecipes.map(r => r.source_url)).size,
+  200,
+  'Las 200 recetas de Monsieur Cuisine enlazan a 200 URLs reales y únicas'
+);
+
+for (const s of ['primavera', 'verano', 'otono', 'invierno']) {
+  const countSeasonMc = mcRecipes.filter(r => r.seasons.split(',').map(x => x.trim()).includes(s)).length;
+  assert(
+    countSeasonMc >= 100,
+    `Temporada ${s} supera ampliamente el mínimo de 20 recetas Monsieur Cuisine (${countSeasonMc} disponibles)`
+  );
+}
+
+const mcStepParamsOk = mcRecipes.every(r => {
+  const joined = r.steps.map(s => s.instruction).join(' ');
+  const hasSpeed = /velocidad\s+\d|turbo|rehogar/i.test(joined);
+  const hasVessel = /vaso|vaporera|cestillo|cubilete/i.test(joined);
+  const noThermomixTerms = !/varoma|thermomix|tm6|tm5|tm31|vel\.\s*cuchara/i.test(joined);
+  return hasSpeed && hasVessel && noThermomixTerms;
+});
+assert(mcStepParamsOk, 'Las 200 recetas de robot usan parámetros exclusivos de Monsieur Cuisine (sin jerga Thermomix)');
+
+const mcHypocaloricOk = mcRecipes.every(r => r.kcal >= 180 && r.kcal <= 470);
+assert(mcHypocaloricOk, 'Todas las recetas de Monsieur Cuisine son hipocalóricas reales (180–470 kcal/ración)');
+
+const mcCatalogOnly = searchRecipesByName('', { robotMode: 'robot_only' });
+const noRobotCatalog = searchRecipesByName('', { robotMode: 'no_robot' });
+assertEquals(mcCatalogOnly.length, 200, 'Filtro robotMode="robot_only" en Recetario devuelve exactamente 200 recetas');
+assertEquals(noRobotCatalog.length, 200, 'Filtro robotMode="no_robot" en Recetario devuelve exactamente 200 recetas tradicionales');
+
+const mcFridgeOnly = searchRecipesByFridgeIngredients({ ingredientIds: [8], robotMode: 'robot_only', ignorePantryBasics: true });
+assert(
+  mcFridgeOnly.length > 0 && mcFridgeOnly.every(item => item.recipe.is_robot === 1),
+  `Buscador Nevera con filtro "Solo Monsieur Cuisine" devuelve solo recetas de robot (${mcFridgeOnly.length} con huevo)`
+);
+
+const noRobotFridge = searchRecipesByFridgeIngredients({ ingredientIds: [8], robotMode: 'no_robot', ignorePantryBasics: true });
+assert(
+  noRobotFridge.length > 0 && noRobotFridge.every(item => item.recipe.is_robot === 0),
+  `Buscador Nevera con filtro "Sin robot" excluye recetas de robot (${noRobotFridge.length} tradicionales con huevo)`
+);
+
+const seasonsList = ['primavera', 'verano', 'otono', 'invierno'];
+const robotModesList = ['mixed', 'robot_only', 'no_robot'];
+for (const season of seasonsList) {
+  for (const mode of robotModesList) {
+    const prefs = { ...DEFAULT_USER_PREFERENCES, robot_mode: mode };
+    const plan = generateSeasonalWeeklyPlan(season, prefs);
+    const ev = evaluateWeeklyPlan(plan, prefs, prefs);
+    const ids = [];
+    let offSeason = 0;
+    let wrongMode = 0;
+    for (const day of DAYS_ORDER) {
+      for (const meal of ['comida', 'cena']) {
+        const rid = Number(plan[day][meal]);
+        ids.push(rid);
+        const rec = byId.get(rid);
+        if (!rec || !rec.seasons.split(',').map(s => s.trim()).includes(season)) offSeason++;
+        if (mode === 'robot_only' && rec?.is_robot !== 1) wrongMode++;
+        if (mode === 'no_robot' && rec?.is_robot !== 0) wrongMode++;
+      }
+    }
+    const uniqueCount = new Set(ids).size;
+    const robotCount = ev.compliance.robot_recipes_count;
+    const expectedCubana = mode === 'robot_only' ? plan.viernes.comida === 201 : (mode === 'no_robot' ? plan.viernes.comida === 1 : (plan.viernes.comida === 1 || plan.viernes.comida === 201));
+
+    const avgDailyKcal = ev.compliance.avg_daily_kcal;
+    assert(
+      uniqueCount === 14 && offSeason === 0 && wrongMode === 0 && ev.compliance.consecutive_protein_ok && ev.compliance.friday_cubana_locked && expectedCubana,
+      `[${season}/${mode}] 14 únicos (${uniqueCount}), 0 fuera temp (${offSeason}), modo OK (${robotCount} robot), 0 colisiones proteína, viernes cubana OK, ${avgDailyKcal} kcal/día`
+    );
+    assert(
+      avgDailyKcal >= 1250 && avgDailyKcal <= 1650,
+      `[${season}/${mode}] Promedio calórico saludable e hipocalórico (${avgDailyKcal} kcal/día)`
+    );
+  }
+}
+
+const sqlContent = fs.readFileSync(path.resolve('sql/database_install.sql'), 'utf8');
+assert(
+  sqlContent.includes('`is_robot` tinyint(1) NOT NULL DEFAULT 0') &&
+  sqlContent.includes('(400,') &&
+  sqlContent.includes('400 Recetas Españolas Verificadas (200 Tradicionales + 200 Monsieur Cuisine)'),
+  'sql/database_install.sql incluye la columna is_robot y las 400 recetas completas (hasta ID 400)'
+);
 
 // -----------------------------------------------------------------------------
 // RESUMEN FINAL

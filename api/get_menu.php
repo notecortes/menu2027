@@ -43,7 +43,8 @@ try {
             r.source_url,
             r.chef_tip,
             r.batch_prep_tip,
-            r.is_friday_fixed
+            r.is_friday_fixed,
+            r.is_robot
         FROM weekly_plans wp
         INNER JOIN recipes r ON wp.recipe_id = r.id
         ORDER BY FIELD(wp.day_of_week, 'lunes','martes','miercoles','jueves','viernes','sabado','domingo'),
@@ -85,7 +86,7 @@ try {
         if ($meal === 'cena' && $row['category'] === 'pescado') {
             $fishDinnerCount++;
         }
-        if ($arrozDay !== 'ninguno' && $day === $arrozDay && $meal === 'comida' && (int)$row['recipe_id'] === 1) {
+        if ($arrozDay !== 'ninguno' && $day === $arrozDay && $meal === 'comida' && ((int)$row['recipe_id'] === 1 || (int)$row['recipe_id'] === 201)) {
             $cubanaLocked = true;
         }
     }

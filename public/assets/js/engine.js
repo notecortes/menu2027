@@ -5,11 +5,12 @@
  */
 
 import { EXTRA_RECIPES_DB, buildRecipeSourceMeta } from './recipes_catalog.js';
-export { buildRecipeSourceMeta };
+import { MONSIEUR_CUISINE_RECIPES_DB } from './monsieur_cuisine_recipes.js';
+export { buildRecipeSourceMeta, MONSIEUR_CUISINE_RECIPES_DB };
 
 export const FORBIDDEN_TERMS = [
   'marisco', 'gamba', 'langostino', 'mejillon', 'mejillón', 'almeja',
-  'sepia', 'calamar', 'pulpo', 'cigala', 'berberecho', 'bacalao', 'rape'
+  'sepia', 'calamar', 'pulpo', 'cigala', 'berberecho', 'bacalao', 'rape', 'conejo'
 ];
 
 export const DAYS_ORDER = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
@@ -28,9 +29,14 @@ export const DEFAULT_USER_PREFERENCES = {
   arroz_cubana_day: 'viernes',
   cubana_day: 'viernes',
   legume_days: ['martes', 'jueves'],
-  fish_nights: ['martes', 'jueves'],
+  meat_days: ['lunes', 'miercoles', 'sabado'],
+  fish_nights: ['martes', 'jueves', 'domingo'],
   wanted_keywords: '',
-  excluded_keywords: ''
+  excluded_keywords: '',
+  filter_fast_15: false,
+  filter_no_oven: false,
+  filter_work_tupper: false,
+  robot_mode: 'mixed'
 };
 
 export const CATEGORY_LABELS = {
@@ -94,7 +100,7 @@ export const INGREDIENTS_DB = [
   { id: 39, name: 'Pechuga de pollo de corral fileteada', aisle: 'Carnicería y Aves', unit: 'g', rounding_step: 25 },
   { id: 40, name: 'Solomillo o pechuga de pavo magra', aisle: 'Carnicería y Aves', unit: 'g', rounding_step: 25 },
   { id: 41, name: 'Carne picada magra de pavo (99%)', aisle: 'Carnicería y Aves', unit: 'g', rounding_step: 25 },
-  { id: 42, name: 'Conejo troceado magro', aisle: 'Carnicería y Aves', unit: 'g', rounding_step: 25 },
+  { id: 42, name: 'Contramuslo de pollo de corral deshuesado sin piel', aisle: 'Carnicería y Aves', unit: 'g', rounding_step: 25 },
   { id: 43, name: 'Lomo de cerdo ibérico magro', aisle: 'Carnicería y Aves', unit: 'g', rounding_step: 25 },
   { id: 44, name: 'Jamón serrano magro en taquitos (sin grasa)', aisle: 'Carnicería y Aves', unit: 'g', rounding_step: 10 },
   { id: 45, name: 'Requesón desnatado o queso fresco 0%', aisle: 'Huevos y Lácteos', unit: 'g', rounding_step: 15 },
@@ -795,29 +801,29 @@ export const RECIPES_DB = [
   },
   {
     id: 26,
-    slug: 'conejo-ajillo-cazuela-alcachofas',
-    name: 'Conejo al ajillo tradicional en cazuela con corazones de alcachofa',
+    slug: 'pollo-corral-ajillo-cazuela-alcachofas',
+    name: 'Pollo de corral al ajillo tradicional en cazuela con corazones de alcachofa',
     category: 'ave_carne_magra',
     meal_slot: 'lunch',
     seasons: 'otono,invierno,primavera',
-    kcal: 350, protein_g: 38, carbs_g: 11, fat_g: 15, prep_minutes: 30,
+    kcal: 345, protein_g: 38, carbs_g: 11, fat_g: 14, prep_minutes: 28,
     cooking_method: 'Cazuela mediterránea',
-    image_url: 'assets/img/aves.jpg',
-    youtube_url: 'https://www.youtube.com/results?search_query=receta+conejo+al+ajillo+con+alcachofas+española',
-    chef_tip: 'La carne de conejo es una de las más magras y ricas en vitamina B12 de la gastronomía española; guisada con alcachofas y romero resulta extraordinariamente ligera.',
-    batch_prep_tip: 'Ideal para dejar hecho el domingo y calentar a fuego suave.',
+    image_url: 'assets/img/pollo_ajillo_champinones.jpg',
+    youtube_url: 'https://www.youtube.com/results?search_query=receta+pollo+al+ajillo+con+alcachofas+española',
+    chef_tip: 'El contramuslo de pollo de corral sin piel ni grasa visible ofrece una jugosidad extraordinaria; guisado en cazuela con corazones de alcachofa, ajo asado y romero resulta ligero y muy saciante.',
+    batch_prep_tip: 'Ideal para dejar hecho el domingo y llevar en táper al trabajo.',
     is_friday_fixed: 0,
     ingredients: [
-      { ingredient_id: 42, amount_per_diner: 185, notes: 'Trozos magros limpios' },
+      { ingredient_id: 42, amount_per_diner: 180, notes: 'Contramuslo deshuesado sin piel' },
       { ingredient_id: 24, amount_per_diner: 110, notes: 'Corazones de alcachofa' },
       { ingredient_id: 11, amount_per_diner: 2, notes: 'Ajos laminados' },
       { ingredient_id: 46, amount_per_diner: 100, notes: 'Caldo de verduras' },
-      { ingredient_id: 9, amount_per_diner: 9, notes: 'Dorado tradicional' }
+      { ingredient_id: 9, amount_per_diner: 8, notes: 'Dorado tradicional' }
     ],
     steps: [
-      { step_number: 1, instruction: 'Dora los trozos de conejo magro junto a los ajos laminados y una rama de romero en la cazuela con el AOVE.', timer_seconds: 480 },
-      { step_number: 2, instruction: 'Incorpora los corazones de alcachofa limpios cortados en cuartos y rehógalos 3 minutos para que se impregnen del aceite aromático de ajo y romero.', timer_seconds: 180 },
-      { step_number: 3, instruction: 'Vierte el caldo de verduras caliente, tapa la cazuela y cocina a fuego suave hasta que la carne esté muy tierna.', timer_seconds: 900 }
+      { step_number: 1, instruction: 'Dora los trozos de contramuslo de pollo de corral sin piel junto a los ajos laminados y una rama de romero en la cazuela con el AOVE.', timer_seconds: 480 },
+      { step_number: 2, instruction: 'Incorpora los corazones de alcachofa limpios cortados en cuartos y rehógalos 3 minutos para que se impregnen del fondo aromático de ajo y romero.', timer_seconds: 180 },
+      { step_number: 3, instruction: 'Vierte el caldo de verduras caliente, tapa la cazuela y cocina a fuego suave hasta que el pollo y las alcachofas queden muy tiernos.', timer_seconds: 840 }
     ]
   },
   {
@@ -1261,12 +1267,22 @@ export const RECIPES_DB = [
       { step_number: 3, instruction: 'Emplata las judías y patatas con el huevo duro picado por encima y rocía con el refrito de pimentón.', timer_seconds: 60 }
     ]
   }
-].concat(EXTRA_RECIPES_DB).map(r => {
+].concat(EXTRA_RECIPES_DB, MONSIEUR_CUISINE_RECIPES_DB).map(r => {
   const diffLevel = r.prep_minutes <= 16 ? 1 : (r.prep_minutes <= 25 ? 2 : 3);
   const diffMap = { 1: 'Muy fácil', 2: 'Fácil', 3: 'Media' };
   const baseRating = r.id === 1 ? 5.0 : Number((4.7 + ((r.id * 7) % 4) * 0.1).toFixed(1));
+  const isRobot = r.is_robot === 1 || r.is_robot === true;
 
-  const sourceMeta = buildRecipeSourceMeta(r);
+  const sourceMeta = (isRobot && r.source_url)
+    ? {
+        name: r.source_name || 'ThermoRecetas · Receta verificada',
+        source_site: r.source_site || 'ThermoRecetas',
+        reference_title: r.reference_title || r.name,
+        url: r.source_url,
+        cookpad_url: r.cookpad_url || `https://cookpad.com/es/buscar/${encodeURIComponent(`${r.name} monsieur cuisine`)}`,
+        is_direct: r.source_is_direct !== false
+      }
+    : buildRecipeSourceMeta(r);
 
   const ingIds = new Set((r.ingredients || []).map(item => Number(item.ingredient_id)));
   const allergenList = [];
@@ -1286,9 +1302,14 @@ export const RECIPES_DB = [
     arroz_fijo: 'Acompañar con el plátano dorado y una infusión digestiva tras la comida.'
   };
 
+  const quickTags = computeRecipeQuickAttributes(r);
+  const proteinFamily = getPrimaryProteinFamily(r);
+
   return {
     ...r,
-    image_url: resolveDishSpecificImage(r),
+    is_robot: isRobot ? 1 : 0,
+    robot_device: isRobot ? (r.robot_device || 'Monsieur Cuisine') : null,
+    image_url: (isRobot && r.image_url) ? r.image_url : resolveDishSpecificImage(r),
     difficulty_level: r.difficulty_level || diffLevel,
     difficulty: r.difficulty || diffMap[diffLevel],
     rating: r.rating || Math.min(5.0, baseRating),
@@ -1299,9 +1320,129 @@ export const RECIPES_DB = [
     cookpad_url: sourceMeta.cookpad_url,
     source_is_direct: sourceMeta.is_direct,
     serving_tip: r.serving_tip || SERVING_TIPS[r.category] || 'Servir templado o recién cocinado.',
-    allergens: r.allergens || allergensText
+    allergens: r.allergens || allergensText,
+    is_fast_15: quickTags.is_fast_15,
+    is_no_oven: quickTags.is_no_oven,
+    is_work_tupper: quickTags.is_work_tupper,
+    primary_protein_family: proteinFamily
   };
 });
+
+/**
+ * Determina la familia proteica principal de una receta para impedir que dos tomas
+ * consecutivas (ej. cena de lunes y comida de martes) repitan la misma proteína.
+ */
+export function getPrimaryProteinFamily(r) {
+  if (!r) return 'verdura';
+  const ingIds = new Set((r.ingredients || []).map(item => Number(item.ingredient_id)));
+  const title = `${r.name || ''} ${r.slug || ''}`.toLowerCase();
+
+  // Carnes y aves (prioridad máxima si están presentes en la receta)
+  if (ingIds.has(39) || ingIds.has(42) || ingIds.has(49) || /\b(pollo|contramuslo|pechuga de pollo)\b/.test(title)) {
+    return 'pollo';
+  }
+  if (ingIds.has(40) || ingIds.has(41) || /\bpavo\b/.test(title)) {
+    return 'pavo';
+  }
+  if (ingIds.has(43) || /\blomo\b/.test(title)) {
+    return 'lomo_magro';
+  }
+
+  // Pescados por subfamilia
+  if (ingIds.has(30) || /\bmerluza\b/.test(title)) return 'merluza';
+  if (ingIds.has(31) || ingIds.has(32) || /\b(lubina|dorada)\b/.test(title)) return 'lubina_dorada';
+  if (ingIds.has(33) || ingIds.has(34) || /\b(salm[oó]n|trucha)\b/.test(title)) return 'salmon_trucha';
+  if (ingIds.has(35) || ingIds.has(38) || /\b(at[uú]n|bonito|emperador)\b/.test(title)) return 'atun_bonito_emperador';
+  if (ingIds.has(36) || ingIds.has(37) || /\b(sardina|boquer[oó]n)\b/.test(title)) return 'sardina_boqueron';
+
+  // Legumbres
+  if (r.category === 'legumbre' || ingIds.has(2) || ingIds.has(3) || ingIds.has(4)) {
+    if (ingIds.has(2) || /lenteja/.test(title)) return 'legumbre_lenteja';
+    if (ingIds.has(3) || /garbanzo/.test(title)) return 'legumbre_garbanzo';
+    return 'legumbre_alubia';
+  }
+
+  // Arroz fijo
+  if (r.category === 'arroz_fijo' || r.id === 1 || r.id === 201) return 'arroz_huevo';
+
+  // Huevos y verduras
+  if (/\b(tortilla|revuelto|zarangollo|huevos)\b/.test(title)) return 'huevo_cuajado';
+  if (/\b(crema|sopa|gazpacho|salmorejo|porra|vichyssoise)\b/.test(title)) return 'crema_cuchara_huerta';
+  return 'verdura_huerta';
+}
+
+/**
+ * Calcula las etiquetas para los 3 filtros rápidos:
+ * - is_fast_15: Tiempo total <= 15 minutos
+ * - is_no_oven: Sin encender el horno
+ * - is_work_tupper: Ideal para llevar en táper al trabajo (conserva textura y seguridad al transportar/recalentar)
+ */
+export function computeRecipeQuickAttributes(r) {
+  const prep = Number(r?.prep_minutes || 20);
+  const methodAndName = `${r?.cooking_method || ''} ${r?.name || ''}`.toLowerCase();
+  const tips = `${r?.batch_prep_tip || ''} ${r?.chef_tip || ''}`.toLowerCase();
+
+  const is_fast_15 = prep <= 15;
+  const usesOven = /\b(horno|hornead|papillote|gratinad|a la espalda|asado al horno|asada al horno|asadas al horno|asados al horno)\b/.test(methodAndName);
+  const is_no_oven = !usesOven;
+
+  const isFragileImmediate = /\b(huevo escalfado|huevo poch[eé]|huevo mollet|huevos rotos|sardinas.*plancha|boquerones.*plancha)\b/.test(methodAndName);
+  const isFishGrilledImmediate = r?.category === 'pescado' && /\bplancha\b/.test(methodAndName) && !/\b(ensalada|pisto|salsa|tomate|encebollado|cazuela)\b/.test(methodAndName);
+
+  const isTupperFriendlyPattern =
+    r?.category === 'legumbre' ||
+    r?.category === 'arroz_fijo' ||
+    /\b(t[aá]per|trabajo|conserva|nevera|frigor[ií]fico|4 d[ií]as|3 d[ií]as|domingo|antelaci[oó]n)\b/.test(tips) ||
+    /\b(guis|estofad|cazuela|chilindr[oó]n|cazadora|jardinera|alb[oó]ndiga|rellen|arroz|arr[oò]s|pisto|escalivada|tumbet|alboron[ií]a|menestra|crema|salmorejo|gazpacho|porra|ensalada|moje|empedrat|pipirrana|tortilla|zarangollo|asado|en salsa)\b/.test(methodAndName);
+
+  const is_work_tupper = Boolean(isTupperFriendlyPattern && !isFragileImmediate && !isFishGrilledImmediate);
+
+  return { is_fast_15, is_no_oven, is_work_tupper };
+}
+
+/**
+ * Verifica si una receta cumple los filtros rápidos activos.
+ */
+export function matchesQuickFilters(recipe, filters = {}) {
+  if (!recipe) return false;
+  const attrs = (typeof recipe.is_fast_15 === 'boolean') ? recipe : computeRecipeQuickAttributes(recipe);
+  if (filters.fast_15 || filters.filter_fast_15) {
+    if (!attrs.is_fast_15) return false;
+  }
+  if (filters.no_oven || filters.filter_no_oven) {
+    if (!attrs.is_no_oven) return false;
+  }
+  if (filters.work_tupper || filters.filter_work_tupper) {
+    if (!attrs.is_work_tupper) return false;
+  }
+  return true;
+}
+
+/**
+ * Evalúa si una receta cumple el modo de robot de cocina elegido:
+ * - 'mixed' / 'all': acepta tanto recetas tradicionales como Monsieur Cuisine
+ * - 'robot_only': solo recetas para Monsieur Cuisine (is_robot === 1)
+ * - 'no_robot': solo recetas de cocina tradicional sin robot (is_robot !== 1)
+ */
+export function matchesRobotMode(recipe, robotMode = 'mixed') {
+  if (!recipe) return false;
+  const mode = String(robotMode || 'mixed').toLowerCase();
+  const isRobot = recipe.is_robot === 1 || recipe.is_robot === true;
+  if (mode === 'robot_only' || mode === 'robot') return isRobot;
+  if (mode === 'no_robot' || mode === 'traditional') return !isRobot;
+  return true;
+}
+
+/**
+ * Resuelve el ID correcto de la receta fija de Arroz blanco a la cubana
+ * en función del modo de robot (201 para Solo Monsieur Cuisine, 1 para Tradicional/Mixto).
+ */
+export function resolveCubanaRecipeId(prefs = DEFAULT_USER_PREFERENCES, currentSlotId = null) {
+  const mode = String(prefs?.robot_mode || 'mixed').toLowerCase();
+  if (mode === 'robot_only' || mode === 'robot') return 201;
+  if (mode === 'no_robot' || mode === 'traditional') return 1;
+  return Number(currentSlotId) === 201 ? 201 : 1;
+}
 
 /**
  * Resuelve la fotografía más fiel al plato real evaluando el título de la receta
@@ -1309,6 +1450,26 @@ export const RECIPES_DB = [
  */
 export function resolveDishSpecificImage(r) {
   const title = (r.name || '').toLowerCase();
+
+  // 0. Fotografías dedicadas específicas por ID o plato emblemático recién generado
+  if (r.id === 26 || /pollo.*ajillo.*alcachofa/.test(title)) {
+    return 'assets/img/pollo_ajillo_champinones.jpg';
+  }
+  if (r.id === 105 || /contramuslos.*hierbas del monte/.test(title)) {
+    return 'assets/img/contramuslo_pollo_hierbas_calabacin.jpg';
+  }
+  if (r.id === 111 || /a la cazadora/.test(title)) {
+    return 'assets/img/pollo_cazadora_tomate_setas.jpg';
+  }
+  if (r.id === 122 || /adobo canario/.test(title)) {
+    return 'assets/img/pavo_adobo_canario_pimientos.jpg';
+  }
+  if (r.id === 132 || /lomo magro asado al horno con cebolla dulce/.test(title)) {
+    return 'assets/img/lomo_magro_horno_patata_laurel.jpg';
+  }
+  if (r.id === 200 || /pisto manchego.*at[uú]n/.test(title)) {
+    return 'assets/img/pisto_manchego_atun_plancha.jpg';
+  }
 
   // 1. Arroces específicos (se evalúan antes de la categoría de proteína o legumbre)
   if (r.id === 1 || r.category === 'arroz_fijo') {
@@ -1379,7 +1540,7 @@ export function resolveDishSpecificImage(r) {
     return 'assets/img/pescado.jpg';
   }
 
-  // 5. Aves y carnes magras: distingue hamburguesas sin pan, brochetas, lomo, albóndigas, chilindrón/cazadora, conejo/ajillo, guisos y plancha
+  // 5. Aves y carnes magras: distingue hamburguesas sin pan, brochetas, lomo, albóndigas, chilindrón/cazadora, ajillo, guisos y plancha
   if (r.category === 'ave_carne_magra') {
     if (/hamburguesa/.test(title)) {
       return 'assets/img/hamburguesa_pavo.jpg';
@@ -1387,17 +1548,23 @@ export function resolveDishSpecificImage(r) {
     if (/(pinchos morunos|brocheta)/.test(title)) {
       return 'assets/img/brochetas_pollo.jpg';
     }
+    if (/(lomo magro asado|lomo.*horno)/.test(title)) {
+      return 'assets/img/lomo_magro_horno_patata_laurel.jpg';
+    }
     if (/(lomo magro|lomo de cerdo)/.test(title)) {
       return 'assets/img/lomo_plancha.jpg';
     }
     if (/(alb[oó]ndiga|filete ruso)/.test(title)) {
       return 'assets/img/albondigas_salsa.jpg';
     }
-    if (/(chilindr[oó]n|a la cazadora)/.test(title)) {
+    if (/chilindr[oó]n/.test(title)) {
       return 'assets/img/pollo_chilindron.jpg';
     }
-    if (/(conejo|contramuslo|ajillo|romero|adobo canario|al horno con patata|alcachofas y trigueros)/.test(title)) {
-      return 'assets/img/conejo_pollo_ajillo.jpg';
+    if (/contramuslo/.test(title)) {
+      return 'assets/img/contramuslo_pollo_hierbas_calabacin.jpg';
+    }
+    if (/(ajillo|romero|al horno con patata|alcachofas y trigueros)/.test(title)) {
+      return 'assets/img/pollo_ajillo_champinones.jpg';
     }
     if (/(estofad|guisad|salsa amarilla|al lim[oó]n con zanahorias|blanqueta)/.test(title)) {
       return 'assets/img/guiso_ave.jpg';
@@ -1552,7 +1719,7 @@ const NUTRITION_UNIT_ESTIMATE = {
   39: { kcal: 112, protein: 22.8, carbs: 0, fat: 1.8 },                    // Pollo pechuga
   40: { kcal: 108, protein: 23.5, carbs: 0, fat: 1.2 },                    // Pavo magro
   41: { kcal: 115, protein: 22.0, carbs: 0, fat: 2.5 },                    // Pavo picado 99%
-  42: { kcal: 126, protein: 21.5, carbs: 0, fat: 4.0 },                    // Conejo magro
+  42: { kcal: 124, protein: 21.8, carbs: 0, fat: 3.6 },                    // Contramuslo pollo corral sin piel
   43: { kcal: 145, protein: 21.0, carbs: 0, fat: 6.2 },                    // Lomo ibérico magro
   49: { kcal: 118, protein: 22.0, carbs: 0, fat: 2.8 }                     // Pollo picado magro
 };
@@ -1970,7 +2137,7 @@ export function evaluateWeeklyPlan(
   for (const day of DAYS_ORDER) {
     const slot = planMap[day] || { comida: 21, cena: 32 };
     const isCubanaSlot = cubanaDay !== 'ninguno' && day === cubanaDay;
-    const lunchId = isCubanaSlot ? 1 : Number(slot.comida);
+    const lunchId = isCubanaSlot ? resolveCubanaRecipeId(prefs, slot.comida) : Number(slot.comida);
     const dinnerId = Number(slot.cena);
 
     const rawLunch = byId.get(lunchId) || byId.get(1);
@@ -1998,9 +2165,62 @@ export function evaluateWeeklyPlan(
     if (lunchRecipe.category === 'legumbre') {
       legumeLunches++;
     }
-    if (dinnerRecipe.category === 'pescado') {
-      fishDinners++;
+    if (dinnerRecipe.category === 'pescado' || lunchRecipe.category === 'pescado') {
+      if (dinnerRecipe.category === 'pescado') fishDinners++;
     }
+  }
+
+  // Segunda pasada y auditoría cronológica de rotación consecutiva de proteínas
+  legumeLunches = 0;
+  fishDinners = 0;
+  let meatMeals = 0;
+  let fishTotalMeals = 0;
+  let robotRecipesCount = 0;
+  const chronologicalSequence = [];
+
+  for (const day of DAYS_ORDER) {
+    const slot = planMap[day] || { comida: 21, cena: 32 };
+    const isCubanaSlot = cubanaDay !== 'ninguno' && day === cubanaDay;
+    const lunchId = isCubanaSlot ? resolveCubanaRecipeId(prefs, slot.comida) : Number(slot.comida);
+    const dinnerId = Number(slot.cena);
+
+    const rawLunch = byId.get(lunchId) || byId.get(1);
+    const rawDinner = byId.get(dinnerId) || byId.get(32);
+    const lunchRecipe = resolveAdaptedRecipe(rawLunch, overridesMap[rawLunch.id] || {});
+    const dinnerRecipe = resolveAdaptedRecipe(rawDinner, overridesMap[rawDinner.id] || {});
+    if (lunchRecipe.is_robot === 1) robotRecipesCount++;
+    if (dinnerRecipe.is_robot === 1) robotRecipesCount++;
+
+    const lunchLeftoverSource = !isCubanaSlot ? batchLeftoverLinks[`${day}_comida`] : null;
+    const dinnerLeftoverSource = batchLeftoverLinks[`${day}_cena`];
+
+    if (lunchRecipe.category === 'legumbre') legumeLunches++;
+    if (dinnerRecipe.category === 'pescado') fishDinners++;
+    if (lunchRecipe.category === 'pescado' || dinnerRecipe.category === 'pescado') {
+      if (lunchRecipe.category === 'pescado') fishTotalMeals++;
+      if (dinnerRecipe.category === 'pescado') fishTotalMeals++;
+    }
+    if (lunchRecipe.category === 'ave_carne_magra') meatMeals++;
+    if (dinnerRecipe.category === 'ave_carne_magra') meatMeals++;
+
+    chronologicalSequence.push({
+      slotKey: `${day}_comida`,
+      day,
+      meal: 'comida',
+      label: `${DAY_LABELS[day]} Comida`,
+      recipe: lunchRecipe,
+      proteinFamily: getPrimaryProteinFamily(lunchRecipe),
+      isLeftover: Boolean(lunchLeftoverSource)
+    });
+    chronologicalSequence.push({
+      slotKey: `${day}_cena`,
+      day,
+      meal: 'cena',
+      label: `${DAY_LABELS[day]} Cena`,
+      recipe: dinnerRecipe,
+      proteinFamily: getPrimaryProteinFamily(dinnerRecipe),
+      isLeftover: Boolean(dinnerLeftoverSource)
+    });
 
     const dailyKcal = BASE_BREAKFAST_SNACK_KCAL + lunchRecipe.kcal + dinnerRecipe.kcal;
     const dailyProtein = BASE_PROTEIN_G + Number(lunchRecipe.protein_g || 0) + Number(dinnerRecipe.protein_g || 0);
@@ -2036,6 +2256,22 @@ export function evaluateWeeklyPlan(
     };
   }
 
+  const consecutiveProteinWarnings = [];
+  for (let i = 1; i < chronologicalSequence.length; i++) {
+    const prev = chronologicalSequence[i - 1];
+    const curr = chronologicalSequence[i];
+    if (curr.isLeftover) continue;
+    if (
+      prev.proteinFamily === curr.proteinFamily &&
+      prev.proteinFamily !== 'verdura_huerta' &&
+      prev.proteinFamily !== 'crema_cuchara_huerta'
+    ) {
+      consecutiveProteinWarnings.push(
+        `${prev.label} (${prev.recipe.name}) y ${curr.label} (${curr.recipe.name}) repiten ${prev.proteinFamily}`
+      );
+    }
+  }
+
   const avgDailyKcal = Math.round(totalDailyKcalSum / 7);
   const avgDailyProteinG = Math.round(totalDailyProteinSum / 7);
   const avgDailyCarbsG = Math.round(totalDailyCarbsSum / 7);
@@ -2046,19 +2282,29 @@ export function evaluateWeeklyPlan(
   const carbsPct = Math.round(((avgDailyCarbsG * 4) / macroKcalTotal) * 100);
   const fatPct = Math.max(0, 100 - proteinPct - carbsPct);
 
-  const cubanaLockedOk = cubanaDay === 'ninguno' ? true : (daysDetailed[cubanaDay]?.comida?.id === 1);
+  const cubanaLockedOk = cubanaDay === 'ninguno'
+    ? true
+    : (daysDetailed[cubanaDay]?.comida?.id === 1 || daysDetailed[cubanaDay]?.comida?.id === 201);
 
   return {
     days: daysDetailed,
     compliance: {
       legume_lunches: legumeLunches,
       legume_target: Array.isArray(prefs.legume_days) ? prefs.legume_days.length : 2,
+      meat_meals: meatMeals,
+      meat_target: Array.isArray(prefs.meat_days) ? prefs.meat_days.length : 3,
       fish_dinners: fishDinners,
+      fish_total_meals: fishTotalMeals,
       fish_target: Array.isArray(prefs.fish_nights) ? prefs.fish_nights.length : 2,
       cubana_day: cubanaDay,
       arroz_cubana_day: cubanaDay,
       friday_cubana_locked: cubanaLockedOk,
+      robot_mode: prefs.robot_mode || 'mixed',
+      robot_recipes_count: robotRecipesCount,
       zero_seafood_cod_monkfish: true,
+      zero_rabbit: true,
+      consecutive_protein_ok: consecutiveProteinWarnings.length === 0,
+      consecutive_protein_warnings: consecutiveProteinWarnings,
       unique_meals_count: uniqueMealsCount,
       unique_recipes_count: uniqueMealsCount,
       no_repeats_in_week: uniqueMealsCount + leftoverSlotsCount >= 14,
@@ -2126,7 +2372,30 @@ export function calculateClinicalTargets(profile = {}) {
 }
 
 /**
- * Obtiene TODAS las recetas compatibles con un hueco y estación que NO estén repetidas en la semana.
+ * Devuelve las claves de las tomas inmediatamente anterior y siguiente en el orden cronológico semanal.
+ */
+function getAdjacentChronologicalRecipeIds(day, mealType, planMap, cubanaDay = 'viernes', prefs = DEFAULT_USER_PREFERENCES) {
+  const sequence = [];
+  for (const d of DAYS_ORDER) {
+    const slot = planMap[d] || { comida: 21, cena: 32 };
+    const lunchId = (cubanaDay !== 'ninguno' && d === cubanaDay)
+      ? resolveCubanaRecipeId(prefs, slot.comida)
+      : Number(slot.comida);
+    const dinnerId = Number(slot.cena);
+    sequence.push({ day: d, mealType: 'comida', recipeId: lunchId });
+    sequence.push({ day: d, mealType: 'cena', recipeId: dinnerId });
+  }
+  const idx = sequence.findIndex(s => s.day === day && s.mealType === mealType);
+  if (idx === -1) return [];
+  const adjacentIds = [];
+  if (idx > 0 && sequence[idx - 1].recipeId) adjacentIds.push(sequence[idx - 1].recipeId);
+  if (idx < sequence.length - 1 && sequence[idx + 1].recipeId) adjacentIds.push(sequence[idx + 1].recipeId);
+  return adjacentIds;
+}
+
+/**
+ * Obtiene TODAS las recetas compatibles con un hueco y estación que NO estén repetidas en la semana
+ * ni repitan la misma proteína que la toma inmediatamente anterior o siguiente.
  */
 export function getCompatibleAlternatives(
   day,
@@ -2136,7 +2405,8 @@ export function getCompatibleAlternatives(
   prefsOrRecipes = DEFAULT_USER_PREFERENCES,
   favsOrPrefs = [],
   sortByOrSort = 'recommended',
-  favoritesSetMaybe = new Set()
+  favoritesSetMaybe = new Set(),
+  quickFilters = {}
 ) {
   let recipes = RECIPES_DB;
   let rawPrefs = DEFAULT_USER_PREFERENCES;
@@ -2156,6 +2426,7 @@ export function getCompatibleAlternatives(
 
   const prefs = { ...DEFAULT_USER_PREFERENCES, ...rawPrefs };
   const cubanaDay = prefs.arroz_cubana_day || prefs.cubana_day || 'viernes';
+  const effectiveRobotMode = quickFilters?.robot_mode || prefs.robot_mode || 'mixed';
 
   const byId = new Map(recipes.map(r => [r.id, r]));
   const ingById = new Map(INGREDIENTS_DB.map(i => [i.id, i]));
@@ -2164,10 +2435,12 @@ export function getCompatibleAlternatives(
 
   const isCubanaSlot = cubanaDay !== 'ninguno' && day === cubanaDay && mealType === 'comida';
 
-  // Determinar si ese día está configurado para legumbres (comida) o pescado (cena)
   const isConfiguredLegumeSlot = !isCubanaSlot && mealType === 'comida' && (
     (Array.isArray(prefs.legume_days) && prefs.legume_days.includes(day)) ||
     currentRecipe?.category === 'legumbre'
+  );
+  const isConfiguredMeatSlot = !isCubanaSlot && !isConfiguredLegumeSlot && mealType === 'comida' && (
+    Array.isArray(prefs.meat_days) && prefs.meat_days.includes(day)
   );
   const isConfiguredFishSlot = mealType === 'cena' && (
     (Array.isArray(prefs.fish_nights) && prefs.fish_nights.includes(day)) ||
@@ -2180,28 +2453,59 @@ export function getCompatibleAlternatives(
       ? 'legumbre'
       : isConfiguredFishSlot
         ? 'pescado'
-        : (currentRecipe?.category || 'ave_carne_magra');
+        : isConfiguredMeatSlot
+          ? 'ave_carne_magra'
+          : (currentRecipe?.category || 'ave_carne_magra');
 
   // Recopilar todos los platos ya usados en los otros 13 huecos de la semana para NO repetir ninguno
   const usedInOtherSlots = new Set();
   for (const d of DAYS_ORDER) {
     for (const m of ['comida', 'cena']) {
       if (d === day && m === mealType) continue;
-      const rid = (cubanaDay !== 'ninguno' && d === cubanaDay && m === 'comida') ? 1 : Number(planMap[d]?.[m]);
+      const rid = (cubanaDay !== 'ninguno' && d === cubanaDay && m === 'comida')
+        ? resolveCubanaRecipeId(prefs, planMap[d]?.[m])
+        : Number(planMap[d]?.[m]);
       if (rid) usedInOtherSlots.add(rid);
     }
   }
+
+  // Proteínas de las tomas inmediatamente anterior y siguiente (ej. cena del día anterior / comida del día siguiente)
+  const adjacentRecipeIds = getAdjacentChronologicalRecipeIds(day, mealType, planMap, cubanaDay, prefs);
+  const adjacentProteins = new Set(
+    adjacentRecipeIds
+      .map(id => byId.get(id))
+      .filter(Boolean)
+      .map(r => getPrimaryProteinFamily(r))
+      .filter(p => p !== 'verdura_huerta' && p !== 'crema_cuchara_huerta')
+  );
 
   const wantedTerms = parseKeywordsList(prefs.wanted_keywords);
   const excludedTerms = parseKeywordsList(prefs.excluded_keywords);
 
   const candidates = recipes
     .filter(r => {
-      // No repetir ningún plato que ya esté en otro hueco de la semana
       if (usedInOtherSlots.has(r.id)) return false;
 
-      if (isCubanaSlot && r.id === 1) return true;
+      if (isCubanaSlot) {
+        if (r.category !== 'arroz_fijo' && r.id !== 1 && r.id !== 201) return false;
+        return matchesRobotMode(r, effectiveRobotMode);
+      }
       if (r.is_friday_fixed === 1) return false;
+
+      // Modo robot de cocina (Mixto / Solo Monsieur Cuisine / Sin robot)
+      if (!matchesRobotMode(r, effectiveRobotMode)) {
+        return false;
+      }
+
+      // Impedir repetir la misma proteína que la toma anterior o siguiente
+      if (r.id !== currentId && adjacentProteins.has(getPrimaryProteinFamily(r))) {
+        return false;
+      }
+
+      // Filtros rápidos opcionales (<= 15 min, Sin horno, Táper trabajo)
+      if (!matchesQuickFilters(r, quickFilters)) {
+        return false;
+      }
 
       // Respetar exclusiones personalizadas del usuario
       if (excludedTerms.length > 0 && r.id !== currentId) {
@@ -2217,8 +2521,11 @@ export function getCompatibleAlternatives(
       if (isConfiguredFishSlot) {
         return r.category === 'pescado';
       }
+      if (isConfiguredMeatSlot) {
+        return r.category === 'ave_carne_magra' && (r.meal_slot === 'lunch' || r.meal_slot === 'both');
+      }
 
-      const validCat = r.category === 'ave_carne_magra' || r.category === 'verdura_huevo';
+      const validCat = r.category === 'ave_carne_magra' || r.category === 'verdura_huevo' || r.category === 'pescado';
       const validSlot = mealType === 'comida'
         ? (r.meal_slot === 'lunch' || r.meal_slot === 'both')
         : (r.meal_slot === 'dinner' || r.meal_slot === 'both');
@@ -2247,10 +2554,13 @@ export function getCompatibleAlternatives(
 }
 
 /**
- * Genera un plan semanal de 14 comidas sin platos repetidos, respetando:
+ * Genera un plan semanal de 14 comidas sin platos repetidos y SIN repetir proteína en tomas consecutivas
+ * (por ejemplo, nunca cenar pechuga de pollo un día y comer pechuga de pollo al día siguiente), respetando:
  * - El día elegido para el Arroz blanco a la cubana (versión ligera)
- * - Los días elegidos para las Legumbres
- * - Las noches elegidas para el Pescado permitido
+ * - Los días elegidos para las Legumbres (legume_days)
+ * - Los días elegidos para Carne magra / Aves (meat_days)
+ * - Los días/noches elegidos para Pescado permitido (fish_nights)
+ * - Los filtros rápidos activos (<= 15 min, Sin horno, Táper trabajo)
  * - Las preferencias "Quiero incluir" y "No quiero en la semana"
  * - Los huecos fijados manualmente con candado (lockedSlots)
  */
@@ -2276,16 +2586,39 @@ export function generateSeasonalWeeklyPlan(
 
   const prefs = { ...DEFAULT_USER_PREFERENCES, ...rawPrefs };
   const cubanaDay = prefs.arroz_cubana_day || prefs.cubana_day || 'viernes';
+  const robotMode = String(prefs.robot_mode || 'mixed').toLowerCase();
+  const cubanaRecipeId = resolveCubanaRecipeId(prefs);
   const legumeDays = Array.isArray(prefs.legume_days) ? prefs.legume_days : ['martes', 'jueves'];
-  const fishNights = Array.isArray(prefs.fish_nights) ? prefs.fish_nights : ['martes', 'jueves'];
+  const meatDays = Array.isArray(prefs.meat_days) ? prefs.meat_days : ['lunes', 'miercoles', 'sabado'];
+  const fishNights = Array.isArray(prefs.fish_nights) ? prefs.fish_nights : ['martes', 'jueves', 'domingo'];
 
+  const byId = new Map(recipes.map(r => [r.id, r]));
   const ingById = new Map(INGREDIENTS_DB.map(i => [i.id, i]));
   const wantedTerms = parseKeywordsList(prefs.wanted_keywords);
   const excludedTerms = parseKeywordsList(prefs.excluded_keywords);
 
+  const activeQuickFilters = {
+    fast_15: Boolean(prefs.filter_fast_15),
+    no_oven: Boolean(prefs.filter_no_oven),
+    work_tupper: Boolean(prefs.filter_work_tupper)
+  };
+  const hasAnyQuickFilter = activeQuickFilters.fast_15 || activeQuickFilters.no_oven || activeQuickFilters.work_tupper;
+
   const scoreAndFilter = (pool) => {
-    const filtered = pool.filter(r => {
-      if (r.is_friday_fixed === 1) return false;
+    // 1. Filtro estricto por modo de robot (Solo Monsieur Cuisine / Sin robot / Mixto)
+    const robotStrictPool = pool.filter(r => r.is_friday_fixed === 0 && matchesRobotMode(r, robotMode));
+
+    const filtered = robotStrictPool.filter(r => {
+      if (excludedTerms.length > 0) {
+        const txt = getRecipeSearchableText(r, ingById);
+        if (excludedTerms.some(t => txt.includes(t))) return false;
+      }
+      if (!matchesQuickFilters(r, activeQuickFilters)) return false;
+      return true;
+    });
+
+    // Si los filtros rápidos son muy restrictivos para una categoría, usar fallback sin filtro rápido pero respetando robot_mode y exclusiones
+    const fallbackFiltered = robotStrictPool.filter(r => {
       if (excludedTerms.length > 0) {
         const txt = getRecipeSearchableText(r, ingById);
         if (excludedTerms.some(t => txt.includes(t))) return false;
@@ -2293,7 +2626,10 @@ export function generateSeasonalWeeklyPlan(
       return true;
     });
 
-    const source = filtered.length >= 6 ? filtered : pool.filter(r => r.is_friday_fixed === 0);
+    const minThreshold = robotMode === 'robot_only' ? 1 : 3;
+    const source = filtered.length >= minThreshold
+      ? filtered
+      : (fallbackFiltered.length >= 1 ? fallbackFiltered : robotStrictPool);
 
     return source
       .map(r => {
@@ -2301,9 +2637,10 @@ export function generateSeasonalWeeklyPlan(
         const wantedHits = wantedTerms.filter(t => txt.includes(t)).length;
         const seasonMatch = (r.seasons || '').split(',').map(s => s.trim()).includes(season) ? 1 : 0;
         const favMatch = favoritesSet.has(r.id) ? 1 : 0;
-        const jitter = Math.random() * 0.4;
-        // Prioridad estacional estricta (+50) sobre apetencias (+10) y favoritas (+5)
-        const priorityScore = (seasonMatch * 50) + (wantedHits * 10) + (favMatch * 5) + (r.rating || 4.8) + jitter;
+        const quickBonus = (hasAnyQuickFilter && matchesQuickFilters(r, activeQuickFilters)) ? 25 : 0;
+        // En modo Mixto, con 200 recetas de robot sobre 400 totales (50%), igualdad de puntuación logra un equilibrio natural (~6-8 robot + ~6-8 tradicionales)
+        const jitter = Math.random() * 3.5;
+        const priorityScore = (seasonMatch * 60) + quickBonus + (wantedHits * 10) + (favMatch * 5) + (r.rating || 4.8) + jitter;
         return { recipe: r, priorityScore };
       })
       .sort((a, b) => b.priorityScore - a.priorityScore)
@@ -2311,16 +2648,28 @@ export function generateSeasonalWeeklyPlan(
   };
 
   const legumesPool = scoreAndFilter(recipes.filter(r => r.category === 'legumbre'));
-  const fishPool = scoreAndFilter(recipes.filter(r => r.category === 'pescado'));
-  const lunchPool = scoreAndFilter(
-    recipes.filter(r => (r.category === 'ave_carne_magra' || r.category === 'verdura_huevo') && (r.meal_slot === 'lunch' || r.meal_slot === 'both'))
+  const fishDinnerPool = scoreAndFilter(recipes.filter(r => r.category === 'pescado' && (r.meal_slot === 'dinner' || r.meal_slot === 'both')));
+  const fishLunchPool = scoreAndFilter(recipes.filter(r => r.category === 'pescado' && (r.meal_slot === 'lunch' || r.meal_slot === 'both')));
+  const meatLunchPool = scoreAndFilter(
+    recipes.filter(r => r.category === 'ave_carne_magra' && (r.meal_slot === 'lunch' || r.meal_slot === 'both'))
   );
-  const dinnerPool = scoreAndFilter(
-    recipes.filter(r => (r.category === 'ave_carne_magra' || r.category === 'verdura_huevo') && (r.meal_slot === 'dinner' || r.meal_slot === 'both'))
+  const meatDinnerPool = scoreAndFilter(
+    recipes.filter(r => r.category === 'ave_carne_magra' && (r.meal_slot === 'dinner' || r.meal_slot === 'both'))
+  );
+  const veggieLunchPool = scoreAndFilter(
+    recipes.filter(r => r.category === 'verdura_huevo' && (r.meal_slot === 'lunch' || r.meal_slot === 'both'))
+  );
+  const veggieDinnerPool = scoreAndFilter(
+    recipes.filter(r => r.category === 'verdura_huevo' && (r.meal_slot === 'dinner' || r.meal_slot === 'both'))
+  );
+  const anyRobotCompliantLunchPool = scoreAndFilter(
+    recipes.filter(r => r.meal_slot === 'lunch' || r.meal_slot === 'both')
+  );
+  const anyRobotCompliantDinnerPool = scoreAndFilter(
+    recipes.filter(r => r.meal_slot === 'dinner' || r.meal_slot === 'both')
   );
 
-  const usedRecipeIds = new Set(cubanaDay !== 'ninguno' ? [1] : []);
-  // Pre-registrar en usedRecipeIds cualquier plato fijado manualmente por el comensal
+  const usedRecipeIds = new Set(cubanaDay !== 'ninguno' ? [cubanaRecipeId] : []);
   if (lockedSlots && typeof lockedSlots === 'object') {
     for (const lockedRecipeId of Object.values(lockedSlots)) {
       const numId = Number(lockedRecipeId);
@@ -2328,14 +2677,55 @@ export function generateSeasonalWeeklyPlan(
     }
   }
 
-  const pickUnique = (pool, fallbackId = 21) => {
-    for (const candidate of pool) {
+  let lastProteinFamily = null;
+  let lastCategory = null;
+
+  /**
+   * Selecciona una receta no usada cuya familia proteica NO coincida con la toma inmediatamente anterior
+   * (ni repita la misma carne/ave seguida entre la cena de un día y la comida del día siguiente).
+   */
+  const pickUniqueRotating = (primaryPool, secondaryPool = [], fallbackId = 21, isDinner = false) => {
+    const emergencyPool = isDinner ? anyRobotCompliantDinnerPool : anyRobotCompliantLunchPool;
+    const combinedPools = [...primaryPool, ...secondaryPool, ...emergencyPool];
+
+    // Pasada 1: Estricta (no usada + de temporada + distinta familia proteica que la toma anterior)
+    for (const candidate of combinedPools) {
+      if (usedRecipeIds.has(candidate.id)) continue;
+      const inSeason = (candidate.seasons || '').split(',').map(s => s.trim()).includes(season);
+      if (!inSeason) continue;
+      const candProtein = getPrimaryProteinFamily(candidate);
+      if (lastProteinFamily && candProtein === lastProteinFamily && candProtein !== 'verdura_huerta' && candProtein !== 'crema_cuchara_huerta') continue;
+      usedRecipeIds.add(candidate.id);
+      lastProteinFamily = candProtein;
+      lastCategory = candidate.category;
+      return candidate.id;
+    }
+
+    // Pasada 2: No usada + distinta familia proteica (incluso si hubiese que abrir estación)
+    for (const candidate of combinedPools) {
+      if (usedRecipeIds.has(candidate.id)) continue;
+      const candProtein = getPrimaryProteinFamily(candidate);
+      if (lastProteinFamily && candProtein === lastProteinFamily && candProtein !== 'verdura_huerta' && candProtein !== 'crema_cuchara_huerta') continue;
+      usedRecipeIds.add(candidate.id);
+      lastProteinFamily = candProtein;
+      lastCategory = candidate.category;
+      return candidate.id;
+    }
+
+    // Pasada 3: Cualquier receta no usada del pool primario, secundario o de emergencia
+    for (const candidate of combinedPools) {
       if (!usedRecipeIds.has(candidate.id)) {
         usedRecipeIds.add(candidate.id);
+        lastProteinFamily = getPrimaryProteinFamily(candidate);
+        lastCategory = candidate.category;
         return candidate.id;
       }
     }
-    return pool[0]?.id || fallbackId;
+
+    const fallbackRecipe = byId.get(primaryPool[0]?.id || emergencyPool[0]?.id || fallbackId);
+    lastProteinFamily = getPrimaryProteinFamily(fallbackRecipe);
+    lastCategory = fallbackRecipe?.category || null;
+    return fallbackRecipe?.id || fallbackId;
   };
 
   const newPlan = {};
@@ -2343,24 +2733,43 @@ export function generateSeasonalWeeklyPlan(
     const lockedLunch = Number(lockedSlots?.[`${day}_comida`] || 0);
     const lockedDinner = Number(lockedSlots?.[`${day}_cena`] || 0);
 
+    // 1. COMIDA DEL DÍA (verifica colisión con la CENA del día anterior)
     let comidaId;
     if (cubanaDay !== 'ninguno' && day === cubanaDay) {
-      comidaId = 1;
+      comidaId = cubanaRecipeId;
+      lastProteinFamily = getPrimaryProteinFamily(byId.get(cubanaRecipeId));
+      lastCategory = 'arroz_fijo';
     } else if (lockedLunch > 0) {
       comidaId = lockedLunch;
+      const lockedRec = byId.get(lockedLunch);
+      lastProteinFamily = getPrimaryProteinFamily(lockedRec);
+      lastCategory = lockedRec?.category || null;
     } else if (legumeDays.includes(day)) {
-      comidaId = pickUnique(legumesPool, 2);
+      comidaId = pickUniqueRotating(legumesPool, veggieLunchPool, robotMode === 'robot_only' ? 202 : 2, false);
+    } else if (meatDays.includes(day)) {
+      comidaId = pickUniqueRotating(meatLunchPool, veggieLunchPool, robotMode === 'robot_only' ? 217 : 21, false);
     } else {
-      comidaId = pickUnique(lunchPool, 21);
+      // Si el día no está marcado como legumbre ni como carne en comida, priorizar Huerta/Verduras/Arroces de verdura o Pescado de mediodía
+      comidaId = pickUniqueRotating(veggieLunchPool, [...fishLunchPool, ...meatLunchPool], robotMode === 'robot_only' ? 225 : 32, false);
     }
 
+    // 2. CENA DEL DÍA (verifica colisión con la COMIDA de este mismo día)
     let cenaId;
     if (lockedDinner > 0) {
       cenaId = lockedDinner;
+      const lockedRec = byId.get(lockedDinner);
+      lastProteinFamily = getPrimaryProteinFamily(lockedRec);
+      lastCategory = lockedRec?.category || null;
     } else if (fishNights.includes(day)) {
-      cenaId = pickUnique(fishPool, 11);
+      cenaId = pickUniqueRotating(fishDinnerPool, veggieDinnerPool, robotMode === 'robot_only' ? 209 : 11, true);
+    } else if (meatDays.includes(day) && (legumeDays.includes(day) || (cubanaDay !== 'ninguno' && day === cubanaDay))) {
+      // Si el usuario pidió tanto Legumbre (o Arroz) como Carne en este mismo día, colocar la Carne magra en la cena
+      cenaId = pickUniqueRotating(meatDinnerPool, veggieDinnerPool, robotMode === 'robot_only' ? 218 : 27, true);
+    } else if (lastCategory === 'ave_carne_magra') {
+      // Si a mediodía ya comió carne/ave, para cenar priorizar Huerta y Huevos Camperos (o pescado ligero) para no encadenar carne en comida y cena
+      cenaId = pickUniqueRotating(veggieDinnerPool, [...fishDinnerPool, ...meatDinnerPool], robotMode === 'robot_only' ? 226 : 33, true);
     } else {
-      cenaId = pickUnique(dinnerPool, 32);
+      cenaId = pickUniqueRotating([...veggieDinnerPool, ...meatDinnerPool], fishDinnerPool, robotMode === 'robot_only' ? 226 : 33, true);
     }
 
     newPlan[day] = { comida: comidaId, cena: cenaId };
@@ -2370,8 +2779,9 @@ export function generateSeasonalWeeklyPlan(
 }
 
 /**
- * Unifica y suma todos los ingredientes de las 14 comidas de la semana sin duplicados,
- * aplicando sustituciones personalizadas y generando equivalencias comerciales de supermercado.
+ * Unifica y suma todos los ingredientes de las comidas pendientes de la semana sin duplicados,
+ * descontando automáticamente los platos ya marcados como cumplidos (completedSlots)
+ * y aplicando sustituciones personalizadas y equivalencias comerciales de supermercado.
  */
 export function aggregateShoppingList(
   planMap,
@@ -2379,24 +2789,78 @@ export function aggregateShoppingList(
   recipes = RECIPES_DB,
   ingredients = INGREDIENTS_DB,
   userPrefs = DEFAULT_USER_PREFERENCES,
-  ingredientOverrides = {}
+  ingredientOverrides = {},
+  completedSlotsOrOptions = {},
+  batchLeftoverLinks = {},
+  includeCompleted = false
 ) {
   const clampedDiners = Math.max(1, Math.min(12, Number(diners) || 2));
   const cubanaDay = userPrefs?.arroz_cubana_day || userPrefs?.cubana_day || 'viernes';
   const recipesById = new Map(recipes.map(r => [r.id, r]));
   const ingById = new Map(ingredients.map(i => [i.id, i]));
 
+  const isOptionsObj =
+    completedSlotsOrOptions &&
+    typeof completedSlotsOrOptions === 'object' &&
+    ('completedSlots' in completedSlotsOrOptions ||
+      'batchLeftoverLinks' in completedSlotsOrOptions ||
+      'includeCompleted' in completedSlotsOrOptions);
+
+  const safeCompleted = isOptionsObj
+    ? (completedSlotsOrOptions.completedSlots || {})
+    : ((completedSlotsOrOptions && typeof completedSlotsOrOptions === 'object') ? completedSlotsOrOptions : {});
+  const safeLeftovers = isOptionsObj
+    ? (completedSlotsOrOptions.batchLeftoverLinks || {})
+    : ((batchLeftoverLinks && typeof batchLeftoverLinks === 'object') ? batchLeftoverLinks : {});
+  const shouldIncludeCompleted = isOptionsObj
+    ? Boolean(completedSlotsOrOptions.includeCompleted)
+    : Boolean(includeCompleted);
+
   const accumulator = new Map();
+  let completedMealsExcluded = 0;
+  let pendingMealsIncluded = 0;
+  const excludedSlotKeys = [];
 
   for (const day of DAYS_ORDER) {
     const slot = planMap[day] || { comida: 21, cena: 32 };
-    const mealIds = [
-      (cubanaDay !== 'ninguno' && day === cubanaDay) ? 1 : Number(slot.comida),
-      Number(slot.cena)
+    const slotEntries = [
+      {
+        mealType: 'comida',
+        slotKey: `${day}_comida`,
+        recipeId: (cubanaDay !== 'ninguno' && day === cubanaDay)
+          ? resolveCubanaRecipeId(userPrefs, slot.comida)
+          : Number(slot.comida)
+      },
+      {
+        mealType: 'cena',
+        slotKey: `${day}_cena`,
+        recipeId: Number(slot.cena)
+      }
     ];
 
-    for (const rid of mealIds) {
-      const rawRecipe = recipesById.get(rid);
+    for (const entrySlot of slotEntries) {
+      const isCompleted = Boolean(safeCompleted[entrySlot.slotKey]);
+      if (isCompleted && !shouldIncludeCompleted) {
+        completedMealsExcluded++;
+        excludedSlotKeys.push(entrySlot.slotKey);
+        continue;
+      }
+
+      pendingMealsIncluded++;
+
+      // Si esta toma es sobra planificada (Batch ×2) de otra toma origen, la receta que se compra es la de la toma origen
+      let effectiveRecipeId = entrySlot.recipeId;
+      const leftoverSourceKey = safeLeftovers[entrySlot.slotKey];
+      if (leftoverSourceKey) {
+        const [srcDay, srcMeal] = String(leftoverSourceKey).split('_');
+        if (srcDay && srcMeal && planMap[srcDay]) {
+          effectiveRecipeId = (cubanaDay !== 'ninguno' && srcDay === cubanaDay && srcMeal === 'comida')
+            ? resolveCubanaRecipeId(userPrefs, planMap[srcDay][srcMeal])
+            : Number(planMap[srcDay][srcMeal] || effectiveRecipeId);
+        }
+      }
+
+      const rawRecipe = recipesById.get(effectiveRecipeId);
       if (!rawRecipe || !Array.isArray(rawRecipe.ingredients)) continue;
       const recipe = resolveAdaptedRecipe(rawRecipe, ingredientOverrides[rawRecipe.id] || {}, ingredients);
 
@@ -2451,6 +2915,10 @@ export function aggregateShoppingList(
   return {
     diners: clampedDiners,
     total_items: totalItems,
+    total_meals: 14,
+    completed_meals_excluded: completedMealsExcluded,
+    pending_meals_included: pendingMealsIncluded,
+    excluded_slot_keys: excludedSlotKeys,
     aisles
   };
 }
@@ -2608,6 +3076,10 @@ export function searchRecipesByName(query = '', options = {}) {
     season = 'all',
     mealSlot = 'all',
     maxPrepMinutes = 0,
+    fast15Only = false,
+    noOvenOnly = false,
+    workTupperOnly = false,
+    robotMode = 'mixed',
     includeIngredients = true,
     recipes = RECIPES_DB,
     ingredients = INGREDIENTS_DB
@@ -2640,6 +3112,14 @@ export function searchRecipesByName(query = '', options = {}) {
     }
 
     if (maxPrepMinutes > 0 && Number(recipe.prep_minutes) > Number(maxPrepMinutes)) {
+      continue;
+    }
+
+    if (!matchesQuickFilters(recipe, { fast_15: fast15Only, no_oven: noOvenOnly, work_tupper: workTupperOnly })) {
+      continue;
+    }
+
+    if (!matchesRobotMode(recipe, robotMode)) {
       continue;
     }
 
@@ -2709,19 +3189,6 @@ export function searchRecipesByName(query = '', options = {}) {
  * Busca y clasifica las recetas del catálogo en función de los ingredientes
  * que el usuario tiene disponibles en su nevera o despensa, permitiendo también
  * filtrar o buscar directamente por nombre de receta.
- *
- * @param {Object} options - Parámetros de búsqueda
- * @param {Array<number|string>} [options.ingredientIds=[]] - IDs de ingredientes disponibles en la nevera
- * @param {Array<string>} [options.ingredientNames=[]] - Nombres o términos de ingredientes introducidos por el usuario
- * @param {string} [options.recipeNameQuery=''] - Nombre o palabras clave de receta para combinar con la nevera o buscar directamente
- * @param {boolean} [options.ignorePantryBasics=true] - Si es true, considera que ingredientes básicos (AOVE, sal, ajo, caldo, pimentón) siempre están disponibles
- * @param {string} [options.mealSlot='all'] - 'all' | 'lunch' | 'dinner'
- * @param {string} [options.season='all'] - 'all' | 'primavera' | 'verano' | 'otono' | 'invierno'
- * @param {string} [options.category='all'] - 'all' | 'legumbre' | 'pescado' | 'ave_carne_magra' | 'verdura_huevo' | 'arroz_fijo'
- * @param {number} [options.minMatchPercent=1] - Porcentaje mínimo de coincidencia para incluir la receta
- * @param {Array<Object>} [options.recipes=RECIPES_DB] - Catálogo de recetas
- * @param {Array<Object>} [options.ingredients=INGREDIENTS_DB] - Catálogo de ingredientes normalizados
- * @returns {Array<Object>} Lista de recetas ordenadas por grado de coincidencia (100% disponibles primero)
  */
 export function searchRecipesByFridgeIngredients(options = {}) {
   const {
@@ -2733,6 +3200,7 @@ export function searchRecipesByFridgeIngredients(options = {}) {
     mealSlot = 'all',
     season = 'all',
     category = 'all',
+    robotMode = 'mixed',
     minMatchPercent = 1,
     recipes = RECIPES_DB,
     ingredients = INGREDIENTS_DB
@@ -2743,14 +3211,12 @@ export function searchRecipesByFridgeIngredients(options = {}) {
   const ingredientsById = new Map(ingredients.map(ing => [ing.id, ing]));
   const pantryBasicIds = new Set([9, 11, 46, 47]); // AOVE, Ajo fresco, Caldo de verduras, Pimentón de la Vera
 
-  // Normalizar conjunto de IDs disponibles en nevera
   const availableIds = new Set(
     (ingredientIds || [])
       .map(id => Number(id))
       .filter(id => !isNaN(id) && id > 0)
   );
 
-  // Si se pasaron nombres de ingredientes libres, buscar correspondencias sin tildes en INGREDIENTS_DB
   if (Array.isArray(ingredientNames) && ingredientNames.length > 0) {
     const cleanNames = ingredientNames
       .map(n => normalizeSearchText(n))
@@ -2766,7 +3232,6 @@ export function searchRecipesByFridgeIngredients(options = {}) {
     }
   }
 
-  // Si el usuario no ha seleccionado ingredientes ni ha escrito un nombre de receta, devolvemos lista vacía
   if (availableIds.size === 0 && nameTokens.length === 0) {
     return [];
   }
@@ -2774,14 +3239,16 @@ export function searchRecipesByFridgeIngredients(options = {}) {
   const results = [];
 
   for (const recipe of recipes) {
-    // Filtro por momento de comida (comida vs cena)
+    if (!matchesRobotMode(recipe, robotMode)) {
+      continue;
+    }
+
     if (mealSlot !== 'all') {
       if (recipe.meal_slot !== 'both' && recipe.meal_slot !== mealSlot) {
         continue;
       }
     }
 
-    // Filtro por temporada
     if (season !== 'all') {
       const seasonsList = (recipe.seasons || '').split(',').map(s => s.trim().toLowerCase());
       if (!seasonsList.includes(season.toLowerCase())) {
@@ -2789,12 +3256,10 @@ export function searchRecipesByFridgeIngredients(options = {}) {
       }
     }
 
-    // Filtro por categoría
     if (category !== 'all' && recipe.category !== category) {
       continue;
     }
 
-    // Filtro opcional por nombre de receta
     if (nameTokens.length > 0) {
       const normTitle = normalizeSearchText(recipe.name);
       const matchesTitle = nameTokens.every(token => doesTokenMatchSearchField(token, normTitle));
@@ -2837,7 +3302,6 @@ export function searchRecipesByFridgeIngredients(options = {}) {
       }
     }
 
-    // Cuando hay ingredientes seleccionados en nevera, exigir al menos 1 coincidencia real
     if (availableIds.size > 0 && fridgeHitsCount === 0) {
       continue;
     }
@@ -2864,12 +3328,6 @@ export function searchRecipesByFridgeIngredients(options = {}) {
     }
   }
 
-  // Ordenar resultados con criterios de relevancia y practicidad:
-  // 1. Recetas 100% cocinables con lo que hay (canCookNow = true primero)
-  // 2. Menor número de ingredientes faltantes (falta 1 mejor que faltan 3)
-  // 3. Mayor número de ingredientes aprovechados de la nevera (fridgeHitsCount)
-  // 4. Mayor porcentaje de coincidencia
-  // 5. Mayor valoración gastronómica (rating)
   results.sort((a, b) => {
     if (a.canCookNow !== b.canCookNow) {
       return a.canCookNow ? -1 : 1;
@@ -2888,4 +3346,138 @@ export function searchRecipesByFridgeIngredients(options = {}) {
 
   return results;
 }
+
+/**
+ * Codifica de forma ultracompacta (URL-safe) el menú semanal, comensales, estación,
+ * platos cumplidos y casillas marcadas de la lista de la compra para compartir por QR o enlace corto.
+ */
+export function encodeFamilySyncPayload(syncState = {}) {
+  const plan = syncState.plan || DEFAULT_WEEKLY_PLAN;
+  const slots14 = [];
+  for (const d of DAYS_ORDER) {
+    slots14.push(Number(plan[d]?.comida || 1));
+    slots14.push(Number(plan[d]?.cena || 11));
+  }
+
+  let completedMask = 0;
+  const completedSlots = syncState.completedSlots || {};
+  DAYS_ORDER.forEach((d, idx) => {
+    if (completedSlots[`${d}_comida`]) completedMask |= (1 << (idx * 2));
+    if (completedSlots[`${d}_cena`]) completedMask |= (1 << (idx * 2 + 1));
+  });
+
+  const checkedIds = Object.entries(syncState.checkedShoppingItems || {})
+    .filter(([, v]) => Boolean(v))
+    .map(([k]) => Number(String(k).replace(/\D+/g, '')) || 0)
+    .filter(n => n > 0);
+
+  const seasonCodeMap = { primavera: 'P', verano: 'V', otono: 'O', invierno: 'I' };
+  const seasonChar = seasonCodeMap[syncState.season] || 'P';
+  const diners = Math.max(1, Math.min(12, Number(syncState.diners) || 2));
+
+  // Formato ultracompacto: v2|S|D|id1.id2...id14|mask|chk1.chk2...
+  const compactStr = [
+    'M2',
+    seasonChar,
+    diners,
+    slots14.join('.'),
+    completedMask.toString(36),
+    checkedIds.join('.')
+  ].join('|');
+
+  if (typeof btoa === 'function') {
+    return btoa(compactStr).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  return compactStr;
+}
+
+/**
+ * Decodifica un código corto o token de sincronización familiar.
+ */
+export function decodeFamilySyncPayload(tokenStr = '') {
+  if (!tokenStr || typeof tokenStr !== 'string') return null;
+  let clean = tokenStr.trim();
+  if (clean.includes('meddiet_sync=')) {
+    try {
+      const u = new URL(clean);
+      clean = u.searchParams.get('meddiet_sync') || clean;
+    } catch {
+      const m = clean.match(/meddiet_sync=([^&#\s]+)/);
+      if (m) clean = decodeURIComponent(m[1]);
+    }
+  }
+
+  let raw = clean;
+  if (!raw.startsWith('M2|')) {
+    try {
+      const b64 = clean.replace(/-/g, '+').replace(/_/g, '/');
+      const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+      raw = atob(b64 + pad);
+    } catch {
+      return null;
+    }
+  }
+
+  if (!raw.startsWith('M2|')) return null;
+  const parts = raw.split('|');
+  if (parts.length < 5) return null;
+
+  const seasonRevMap = { P: 'primavera', V: 'verano', O: 'otono', I: 'invierno' };
+  const season = seasonRevMap[parts[1]] || 'primavera';
+  const diners = Math.max(1, Math.min(12, Number(parts[2]) || 2));
+  const slotNums = (parts[3] || '').split('.').map(Number);
+  if (slotNums.length < 14) return null;
+
+  const plan = {};
+  DAYS_ORDER.forEach((d, idx) => {
+    plan[d] = {
+      comida: slotNums[idx * 2] || 21,
+      cena: slotNums[idx * 2 + 1] || 32
+    };
+  });
+
+  const mask = parseInt(parts[4] || '0', 36) || 0;
+  const completedSlots = {};
+  DAYS_ORDER.forEach((d, idx) => {
+    if (mask & (1 << (idx * 2))) completedSlots[`${d}_comida`] = true;
+    if (mask & (1 << (idx * 2 + 1))) completedSlots[`${d}_cena`] = true;
+  });
+
+  const checkedShoppingItems = {};
+  if (parts[5]) {
+    parts[5].split('.').map(Number).filter(n => n > 0).forEach(id => {
+      checkedShoppingItems[id] = true;
+    });
+  }
+
+  return {
+    season,
+    diners,
+    plan,
+    completedSlots,
+    checkedShoppingItems
+  };
+}
+
+/**
+ * Genera un código corto legible de 6 caracteres (ej. "MED-7K4P") derivado del estado semanal
+ * para identificar la sesión familiar en MySQL o compartirlo rápidamente.
+ */
+export function generateFamilyShortCode(payloadStr = '') {
+  let hash = 2166136261;
+  const str = String(payloadStr || 'meddiet');
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  let code = '';
+  let val = Math.abs(hash);
+  for (let i = 0; i < 6; i++) {
+    code += alphabet[val % alphabet.length];
+    val = Math.floor(val / alphabet.length) ^ (i * 31);
+  }
+  return `FAM-${code.slice(0, 3)}-${code.slice(3, 6)}`;
+}
+
 

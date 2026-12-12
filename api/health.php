@@ -30,7 +30,7 @@ try {
     $checks['ingredients_count'] = (int)$pdo->query("SELECT COUNT(*) FROM ingredients")->fetchColumn();
 } catch (Throwable $e) {
     $checks['db_connected'] = false;
-    $checks['db_note'] = 'Modo híbrido activo (Motor Vanilla ES6+ en cliente con 200 recetas)';
+    $checks['db_note'] = 'Modo híbrido activo (Motor Vanilla ES6+ en cliente con 400 recetas)';
 }
 
 sendJsonResponse([
